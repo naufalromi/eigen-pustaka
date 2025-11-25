@@ -4,6 +4,7 @@ from nltk.stem import WordNetLemmatizer
 from nltk.corpus import stopwords
 import re
 import string
+import math
 nltk.download('punkt')
 nltk.download('punkt_tab')
 nltk.download('wordnet')
@@ -63,10 +64,19 @@ def remove_stopwords(text_array):
             removed_stopwords.append(text)
     return removed_stopwords
 
-def matrix_document_term(text_array, processed_text_array):
+def processing_document_text(text_array):
+    lowercased_texts = lowercase_texts(text_array)
+    tokenized_texts = tokenize_array(lowercased_texts)
+    normalized_texts = normalize_textarray(tokenized_texts)
+    lemmatized_texts = lemmatize_textarray(normalized_texts)
+    processed_texts = remove_stopwords(lemmatized_texts)
+    return processed_texts
+
+def matrix_document_term(text_array):
     fixed_text = [lowercase_text(text) for text in text_array]
     fixed_text = [text.replace("-", " ") for text in fixed_text]
     fixed_text = [text.translate(str.maketrans('', '', string.punctuation)) for text in fixed_text]
+    processed_text_array = processing_document_text(text_array)
     print(f"{fixed_text}\n")
     list_processed_text = [] #Baris matrix, berisi list kata yang sudah diproses
     for term in processed_text_array:
@@ -79,6 +89,55 @@ def matrix_document_term(text_array, processed_text_array):
         print(ada_atau_tidak)
         list_processed_text.append(ada_atau_tidak)
     return list_processed_text
+    
+def matrix_tf(text_array):
+    term_document_matrix = matrix_document_term(text_array)
+    tf_matrix = []
+    for baris in term_document_matrix:
+        tf_baris = []
+        for i in range(len(baris)):
+            panjang_kata_dokumen = len(text_array[i].split())
+            if panjang_kata_dokumen > 0:
+                tf_baris.append(baris[i] / panjang_kata_dokumen)
+            else:
+                tf_baris.append(0)
+        tf_matrix.append(tf_baris)
+    return tf_matrix
+
+def matrix_idf(text_array):
+    idf = []
+    term_document_matrix = matrix_document_term(text_array)
+    for baris in term_document_matrix:
+        term_count = sum(baris)
+        if term_count > 0:
+            idf.append(math.log(len(text_array) / (1+term_count)))
+        else:
+            idf.append(0)
+    return idf
+
+def diag_idf(text_array):
+    idf = matrix_idf(text_array)
+    diag_idf_matrix = []
+    for i in range(len(idf)):
+        baris = []
+        for j in range(len(idf)):
+            if i == j:
+                baris.append(idf[i])
+            else:
+                baris.append(0)
+        diag_idf_matrix.append(baris)
+    return diag_idf_matrix 
+
+def matrix_tf_idf(text_array):
+    tf_matrix = matrix_tf(text_array)
+    idf_matrix = diag_idf(text_array)
+    tf_idf_matrix = []
+    for i in range(len(tf_matrix)):
+        tf_idf_baris = []
+        for j in range(len(tf_matrix[i])):
+            tf_idf_baris.append(tf_matrix[i][j] * idf_matrix[j][j])
+        tf_idf_matrix.append(tf_idf_baris)
+    return tf_idf_matrix
 
 
 def main():
@@ -98,7 +157,7 @@ def main():
     stopwords_removed = remove_stopwords(lemmatized_array)
     print(f"{stopwords_removed}\n")
     # matrix_document_term(tc1, stopwords_removed)
-    matrix_document_term(tc2, stopwords_removed)
+    matrix_document_term(tc2)
     # print(f"{matrix_term}\n")
 
 if __name__ == "__main__":
