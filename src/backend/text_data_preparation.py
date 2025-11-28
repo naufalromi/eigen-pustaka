@@ -173,9 +173,18 @@ def truncated_svd(tf_idf, k):
         # Deflation
         tf_idf_array = tf_idf_array - singular_value * np.outer(U[:, i], V_T[i, :])
 
-    return U, S, V
+    return U, S, V_T
 
+def embedding(tf_idf):
+    k = len(tf_idf[0])
+    U, S, V_T = truncated_svd(tf_idf, k)
+    D = np.matmul(S, V_T)
+    for i in range(len(D)):
+        norm = np.linalg.norm(D[i])
+        if norm != 0:
+            D[i] = D[i] / norm
 
+    return D
 def main():
     # Test case, tinggal tambah/ubah kalau mau ngetes yang lain
     tc1 = ["Among Us", "Ayam gepuk pak gembus", "Ayam fatmawati", "Ayam ayaman", "New-Zealand", "state-of-the-art", "state of the art", "aku bukanlah superman tapi juga bisa nangis", "Dia adalah seseorang yang tinggal di bali", "Fisika Dasar"]
