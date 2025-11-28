@@ -5,6 +5,7 @@ from nltk.corpus import stopwords
 import re
 import string
 import math
+import numpy as np
 nltk.download('punkt')
 nltk.download('punkt_tab')
 nltk.download('wordnet')
@@ -138,6 +139,41 @@ def matrix_tf_idf(text_array):
             tf_idf_baris.append(tf_matrix[i][j] * idf_matrix[j][j])
         tf_idf_matrix.append(tf_idf_baris)
     return tf_idf_matrix
+
+def eigen_power_iteration(tf_idf, num_iterations):
+    tfidf_array = np.array(tf_idf)
+    b_k = np.random.rand(tfidf_array.shape[1])
+    for _ in range(num_iterations):
+        # calculate the matrix-by-vector product Ab
+        b_k1 = np.dot(tfidf_array.T, np.dot(tfidf_array, b_k))
+        # calculate the norm
+        b_k1_norm = np.linalg.norm(b_k1)
+        # re normalize the vector
+        b_k = b_k1 / b_k1_norm
+
+    eigenvector = b_k
+    A_v = np.dot(tfidf_array.T, np.dot(tfidf_array, eigenvector))
+    eigenvalue = np.dot(b_k.T, A_v)
+    return eigenvalue, eigenvector
+
+def truncated_svd(tf_idf, k):
+    tf_idf_array = np.array(tf_idf)
+    U = np.zeros((tf_idf.shape[0], k))
+    S = np.zeros((k, k))
+    V_T = np.zeros((k, tf_idf.shape[1]))
+
+    for i in range(k):
+        #Power iteration, cari eigenvalue dan eigenvector terbesar
+        eigenvalue, eigenvector = eigen_power_iteration(tf_idf_array, 100)
+        singular_value = np.sqrt(eigenvalue)
+        U[:, i] = np.dot(tf_idf_array, eigenvector) / singular_value
+        S[i, i] = singular_value
+        V_T[i, :] = eigenvector
+
+        # Deflation
+        tf_idf_array = tf_idf_array - singular_value * np.outer(U[:, i], V_T[i, :])
+
+    return U, S, V
 
 
 def main():
