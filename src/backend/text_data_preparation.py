@@ -67,18 +67,20 @@ def remove_stopwords(text_array):
 
 def processing_document_text(text_array):
     lowercased_texts = lowercase_texts(text_array)
+    lowercased_texts = [text.replace("-", " ") for text in lowercased_texts]
+    lowercased_texts = [text.translate(str.maketrans('', '', string.punctuation)) for text in lowercased_texts]
     tokenized_texts = tokenize_array(lowercased_texts)
     normalized_texts = normalize_textarray(tokenized_texts)
     lemmatized_texts = lemmatize_textarray(normalized_texts)
     processed_texts = remove_stopwords(lemmatized_texts)
     return processed_texts
 
-def matrix_document_term(text_array):
+def matrix_document_term(processed_text_array, text_array):
     fixed_text = [lowercase_text(text) for text in text_array]
     fixed_text = [text.replace("-", " ") for text in fixed_text]
     fixed_text = [text.translate(str.maketrans('', '', string.punctuation)) for text in fixed_text]
-    processed_text_array = processing_document_text(text_array)
-    print(f"{fixed_text}\n")
+    # processed_text_array = processing_document_text(text_array)
+    # print(f"{fixed_text}\n")
     list_processed_text = [] #Baris matrix, berisi list kata yang sudah diproses
     for term in processed_text_array:
         ada_atau_tidak = [] #Kolom matrix, berisi status ada atau tidak kata yang sudah diproses
@@ -91,8 +93,8 @@ def matrix_document_term(text_array):
         list_processed_text.append(ada_atau_tidak)
     return list_processed_text
     
-def matrix_tf(text_array):
-    term_document_matrix = matrix_document_term(text_array)
+def matrix_tf(text_array, term_document_matrix):
+    # term_document_matrix = matrix_document_term(text_array)
     tf_matrix = []
     for baris in term_document_matrix:
         tf_baris = []
@@ -105,9 +107,9 @@ def matrix_tf(text_array):
         tf_matrix.append(tf_baris)
     return tf_matrix
 
-def matrix_idf(text_array):
+def matrix_idf(text_array, term_document_matrix):
     idf = []
-    term_document_matrix = matrix_document_term(text_array)
+    # term_document_matrix = matrix_document_term(text_array)
     for baris in term_document_matrix:
         term_count = sum(baris)
         if term_count > 0:
@@ -116,8 +118,8 @@ def matrix_idf(text_array):
             idf.append(0)
     return idf
 
-def diag_idf(text_array):
-    idf = matrix_idf(text_array)
+def diag_idf(text_array, term_document_matrix):
+    idf = matrix_idf(text_array, term_document_matrix)
     diag_idf_matrix = []
     for i in range(len(idf)):
         baris = []
@@ -129,9 +131,9 @@ def diag_idf(text_array):
         diag_idf_matrix.append(baris)
     return diag_idf_matrix 
 
-def matrix_tf_idf(text_array):
-    tf_matrix = matrix_tf(text_array)
-    idf_matrix = diag_idf(text_array)
+def matrix_tf_idf(text_array, term_document_matrix):
+    tf_matrix = matrix_tf(text_array, term_document_matrix)
+    idf_matrix = diag_idf(text_array, term_document_matrix)
     tf_idf_matrix = []
     for i in range(len(tf_matrix)):
         tf_idf_baris = []
@@ -176,34 +178,57 @@ def truncated_svd(tf_idf, k):
     return U, S, V_T
 
 def embedding(tf_idf):
-    k = len(tf_idf[0])
+    tf_idf = np.array(tf_idf)
+    k = min(tf_idf.shape[0], tf_idf.shape[1], 100)
     U, S, V_T = truncated_svd(tf_idf, k)
     D = np.matmul(S, V_T)
     for i in range(len(D)):
         norm = np.linalg.norm(D[i])
         if norm != 0:
             D[i] = D[i] / norm
-
     return D
+
+def similarity(d_query, d_documents):
+    list_similarity = []
+    for document in d_documents:
+        sim = np.dot(d_query, document)
+        list_similarity.append(sim)
+    list_similarity = sorted(list_similarity)
+    return list_similarity
+
+def driver():
+    text_array = ["Ayam gepuk pak gembus", "Ayam fatmawati", "Ayam ayaman", "New Zealand is beautiful", "Belajar Machine Learning untuk Pemula", "State of the Art Deep Learning", "Pemrograman Python Dasar", "Data Driven Decision Making", "Introduction to Artificial Intelligence", "Pemrosesan Bahasa Alami Natural Language Processing", "Dasar dasar Ilmu Komputer"]
+    query = ["Ayam geprek"]
+    processed_text_array = processing_document_text(text_array)
+    term_document_matrix = matrix_document_term(processed_text_array, text_array)
+    term_document_matrix_query = matrix_document_term(processed_text_array, query)
+    tf_idf_matrix = matrix_tf_idf(text_array, term_document_matrix)
+    tf_idf_matrix_query = matrix_tf_idf(query, term_document_matrix_query)
+    d_documents = embedding(tf_idf_matrix)
+    d_query = embedding(tf_idf_matrix_query)
+    list_similarity = similarity(d_query, d_documents)
+    print(f"{list_similarity}\n")
+
 def main():
     # Test case, tinggal tambah/ubah kalau mau ngetes yang lain
-    tc1 = ["Among Us", "Ayam gepuk pak gembus", "Ayam fatmawati", "Ayam ayaman", "New-Zealand", "state-of-the-art", "state of the art", "aku bukanlah superman tapi juga bisa nangis", "Dia adalah seseorang yang tinggal di bali", "Fisika Dasar"]
-    tc2 = ["Ayam geprek gold chick", "ayam geprek pak gembus", "New Zealand is beautiful", "Belajar Machine-Learning untuk Pemula", "State-of-the-Art Deep Learning", "Pemrograman Python Dasar", "Data-Driven Decision Making", "Introduction to Artificial Intelligence", "Pemrosesan Bahasa Alami (Natural Language Processing)", "Dasar-dasar Ilmu Komputer"]
-    # Cek fungsi
-    # token_array = tokenize_array(tc1)
-    lowercase_text = lowercase_texts(tc2)
-    print(f"{lowercase_text}\n")
-    token_array = tokenize_array(tc2)
-    print(f"{token_array}\n")
-    normalized_array = normalize_textarray(token_array)
-    print(f"{normalized_array}\n")
-    lemmatized_array = lemmatize_textarray(normalized_array)
-    print(f"{lemmatized_array}\n")
-    stopwords_removed = remove_stopwords(lemmatized_array)
-    print(f"{stopwords_removed}\n")
-    # matrix_document_term(tc1, stopwords_removed)
-    matrix_document_term(tc2)
+    # tc1 = ["Among. Us", "Ayam gepuk pak gembus", "Ayam fatmawati", "Ayam ayaman", "New-Zealand", "state-of-the-art", "state of the art", "aku bukanlah superman tapi juga bisa nangis", "Dia adalah seseorang yang tinggal di bali", "Fisika Dasar"]
+    # tc2 = ["Ayam. geprek .gold ..';'' chick", "ayam geprek pak gembus", "New Zealand is beautiful", "Belajar Machine-Learning untuk Pemula", "State-of-the-Art Deep Learning", "Pemrograman Python Dasar", "Data-Driven Decision Making", "Introduction to Artificial Intelligence", "Pemrosesan Bahasa Alami (Natural Language Processing)", "Dasar-dasar Ilmu Komputer"]
+    # # Cek fungsi
+    # # token_array = tokenize_array(tc1)
+    # lowercase_text = lowercase_texts(tc2)
+    # print(f"{lowercase_text}\n")
+    # token_array = tokenize_array(tc2)
+    # print(f"{token_array}\n")
+    # normalized_array = normalize_textarray(token_array)
+    # print(f"{normalized_array}\n")
+    # lemmatized_array = lemmatize_textarray(normalized_array)
+    # print(f"{lemmatized_array}\n")
+    # stopwords_removed = remove_stopwords(lemmatized_array)
+    # print(f"{stopwords_removed}\n")
+    # # matrix_document_term(tc1, stopwords_removed)
+    # matrix_document_term(tc2)
     # print(f"{matrix_term}\n")
+    driver()
 
 if __name__ == "__main__":
     main()
