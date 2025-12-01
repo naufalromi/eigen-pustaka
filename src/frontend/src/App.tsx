@@ -9,7 +9,6 @@ function App() {
         <Route path="/" element={<Home />} />
         <Route path="/book/:id" element={<BookDetail />} />
         
-        {/* NEW: The Catch-All Route for "Banana Smoothie" */}
         <Route path="*" element={
           <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white">
             <h1 className="text-4xl font-bold mb-4">404</h1>

@@ -1,10 +1,11 @@
 import React, { useState, useRef } from 'react';
 import { X, Upload, Loader2 } from 'lucide-react';
+// 1. IMPORT THE SERVICE FUNCTION
+import { searchByImage } from '../services/api';
 
 interface SearchModalProps {
   isOpen: boolean;
   onClose: () => void;
-  // New Prop: A function to send the results back to the parent (App.tsx)
   onSearchResults: (results: any[]) => void; 
 }
 
@@ -12,14 +13,11 @@ const SearchModal: React.FC<SearchModalProps> = ({ isOpen, onClose, onSearchResu
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   
-  // Reference for the hidden file input
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
 
-  // --- THE LOGIC TO HANDLE REAL UPLOAD ---
   const processFile = async (file: File) => {
-    // 1. Validation: Is it an image?
     if (!file.type.startsWith('image/')) {
       alert("Please upload an image file");
       return;
@@ -28,34 +26,19 @@ const SearchModal: React.FC<SearchModalProps> = ({ isOpen, onClose, onSearchResu
     setIsUploading(true);
 
     try {
-      // 2. Create a form to send the file
-      const formData = new FormData();
-      formData.append('cover_image', file); // 'cover_image' must match your Backend variable name
-
-      // 3. Send to your Backend (Replace URL with your real Python/Go backend URL)
-      const response = await fetch('http://localhost:8000/api/search-by-image', {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!response.ok) throw new Error('Upload failed');
-
-      // 4. Get the recommended books (PCA results)
-      const data = await response.json();
+      const results = await searchByImage(file);
       
-      // 5. Send data back to App and close modal
-      onSearchResults(data); 
+      onSearchResults(results); 
       onClose();
 
     } catch (error) {
-      console.error("Error uploading:", error);
+      console.error("Upload failed:", error);
       alert("Failed to process image. Is the backend running?");
     } finally {
       setIsUploading(false);
     }
   };
 
-  // Handle Drag and Drop
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
@@ -64,7 +47,6 @@ const SearchModal: React.FC<SearchModalProps> = ({ isOpen, onClose, onSearchResu
     }
   };
 
-  // Handle Click Upload
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       processFile(e.target.files[0]);
@@ -75,7 +57,6 @@ const SearchModal: React.FC<SearchModalProps> = ({ isOpen, onClose, onSearchResu
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
       <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden relative">
         
-        {/* Header */}
         <div className="p-4 border-b border-gray-100 dark:border-gray-700 flex justify-between items-center">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Search by Image (PCA)</h3>
           <button onClick={onClose} className="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full">
@@ -83,9 +64,7 @@ const SearchModal: React.FC<SearchModalProps> = ({ isOpen, onClose, onSearchResu
           </button>
         </div>
 
-        {/* Body */}
         <div className="p-8">
-          {/* Hidden Input for Click Upload */}
           <input 
             type="file" 
             ref={fileInputRef} 
@@ -95,7 +74,6 @@ const SearchModal: React.FC<SearchModalProps> = ({ isOpen, onClose, onSearchResu
           />
 
           <div 
-            // On click, trigger the hidden input
             onClick={() => fileInputRef.current?.click()} 
             className={`border-2 border-dashed rounded-xl p-12 text-center cursor-pointer transition-all ${
               isDragging 

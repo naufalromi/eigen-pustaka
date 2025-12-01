@@ -1,22 +1,57 @@
-// src/services/api.ts
-import { books } from '../data'; // Import fake data here
+export interface Book {
+  id: number | string; 
+  title: string;
+  author: string;
+  year: number | string;
+  cover: string;
+  contents?: string;
+}
 
-// 1. Simulate getting all books (Simulates GET /books)
-export const getBooks = async () => {
-  // Simulate a 1-second server delay
-  await new Promise(resolve => setTimeout(resolve, 500));
-  return books;
+const API_URL = "http://localhost:8000"; 
+export const getAllBooks = async (): Promise<Book[]> => {
+  try {
+    const response = await fetch(`${API_URL}/books`);
+    if (!response.ok) throw new Error("Failed to fetch books");
+    return await response.json();
+  } catch (error) {
+    console.error("API Error:", error);
+    return []; 
+  }
 };
 
-// 2. Simulate searching by image (Simulates POST /search-image)
-export const searchByImage = async (file: File) => {
-  console.log("Uploading", file.name);
-  await new Promise(resolve => setTimeout(resolve, 2000)); // Longer delay for PCA
-  return books.slice(0, 3); // Return random 3 books
+export const searchByImage = async (file: File): Promise<Book[]> => {
+  const formData = new FormData();
+  formData.append('cover_image', file);
+
+  try {
+    const response = await fetch(`${API_URL}/search-image`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!response.ok) throw new Error("Image search failed");
+    return await response.json();
+  } catch (error) {
+    console.error(error);
+    return [];
+  }
 };
 
-// 3. Simulate recommendations (Simulates GET /recommendations)
-export const getRecommendations = async (id: number) => {
-  await new Promise(resolve => setTimeout(resolve, 500));
-  return books.filter(b => b.id !== id).slice(0, 3);
+export const getBookById = async (id: string): Promise<Book | null> => {
+  try {
+    const response = await fetch(`${API_URL}/books/${id}`);
+    if (!response.ok) return null;
+    return await response.json();
+  } catch (error) {
+    return null;
+  }
+};
+
+export const getRecommendations = async (id: string): Promise<Book[]> => {
+  try {
+    const response = await fetch(`${API_URL}/recommendations/${id}`);
+    if (!response.ok) return [];
+    return await response.json();
+  } catch (error) {
+    return [];
+  }
 };

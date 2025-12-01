@@ -4,14 +4,13 @@ interface BookCardProps {
   title: string;
   author: string;
   coverUrl: string;
-  year: number;
+  year: number | string;
 }
 
 const BookCard: React.FC<BookCardProps> = ({ title, author, coverUrl, year }) => {
   return (
     <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden border border-gray-200 dark:border-gray-700 flex flex-col h-full hover:-translate-y-1 transition-transform duration-300">
       
-      {/* Image Section: Forced to be a nice vertical rectangle */}
       <div className="relative w-full aspect-[2/3] bg-gray-200">
         <img 
           src={coverUrl} 
@@ -20,7 +19,6 @@ const BookCard: React.FC<BookCardProps> = ({ title, author, coverUrl, year }) =>
         />
       </div>
 
-      {/* Content Section */}
       <div className="p-4 flex flex-col flex-grow">
         <h3 className="text-lg font-bold text-gray-900 dark:text-white leading-tight mb-1">
           {title}
