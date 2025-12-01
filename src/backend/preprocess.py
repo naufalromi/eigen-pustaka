@@ -1,4 +1,3 @@
-from PIL import Image
 import numpy as np
 import glob
 import os
@@ -6,155 +5,146 @@ import cv2
 import json
 import time
 
-# ===========================================================
+# --- MANUAL MATH FUNCTIONS ---
 def euclidean_norm(vec):
-        return np.sqrt(np.sum(vec**2))
+    return np.sqrt(np.sum(vec**2))
 
 def normalize_vector(vec):
-        n = euclidean_norm(vec)
-        if n == 0: return vec
-        return vec / n
+    n = euclidean_norm(vec)
+    if n == 0: return vec
+    return vec / n
+
+def project_vector(u, v):
+    # Projection of v onto u
+    return (np.dot(u, v) / np.dot(u, u)) * u
+
+# --- THE SPEED FIX: POWER ITERATION ---
+# Instead of QR Decomp (which finds ALL 523), we find the top K one-by-one.
+def power_iteration(A, num_simulations=50):
+    n = A.shape[0]
+    # 1. Start with a random vector
+    b_k = np.random.rand(n)
+    
+    for _ in range(num_simulations):
+        # 2. Multiply Matrix by Vector (Dominant direction takes over)
+        b_k1 = np.dot(A, b_k)
         
-
-def qr_decomposition(A):
-        n, m = A.shape
-        Q = np.zeros((n, m))
-        R = np.zeros((m, m))
-
-        for j in range(m):
-            v = A[:, j].astype(float)
-            for i in range(j):
-                R[i, j] = np.dot(Q[:, i], v)
-                v = v - R[i, j] * Q[:, i]
-            
-            R[j, j] = euclidean_norm(v)
-            if R[j, j] > 1e-10:
-                Q[:, j] = v / R[j, j]
-            else:
-                Q[:, j] = 0
-        return Q, R
-
-def eigen_decomposition(A, max_iter=1000, tol=1e-10):
-        Ak = np.copy(A)
-        n = Ak.shape[0]
-        Q_total = np.eye(n)
-
-        for _ in range(max_iter):
-            Q, R = qr_decomposition(Ak)
-            Ak = R @ Q
-            Q_total = Q_total @ Q
-            
-            # Convergence check
-            off_diagonal = np.sum(np.abs(Ak)) - np.sum(np.abs(np.diag(Ak)))
-            if off_diagonal < 1e-10:
-                break
+        # 3. Normalize
+        b_k1_norm = euclidean_norm(b_k1)
+        b_k = b_k1 / b_k1_norm
         
-        eigenvalues = np.diag(Ak)
-        eigenvectors = Q_total
-        return eigenvalues, eigenvectors
+    # 4. Calculate Eigenvalue using Rayleigh Quotient
+    # (x.T * A * x) / (x.T * x)
+    eigenvalue = np.dot(b_k.T, np.dot(A, b_k)) / np.dot(b_k.T, b_k)
+    
+    return eigenvalue, b_k
 
+def get_top_k_eigen(Matrix, k):
+    print(f"Calculating top {k} eigenvectors using Power Iteration...")
+    n = Matrix.shape[0]
+    eigenvalues = []
+    eigenvectors = np.zeros((n, k))
+    
+    # Work on a copy so we don't destroy the original data
+    M_copy = Matrix.copy()
+    
+    for i in range(k):
+        # 1. Find the biggest remaining eigenvector
+        val, vec = power_iteration(M_copy)
+        
+        eigenvalues.append(val)
+        eigenvectors[:, i] = vec
+        
+        # 2. DEFLATION (Crucial Step)
+        # Remove this eigenvector from the matrix so we can find the NEXT biggest one.
+        # M_new = M_old - (lambda * v * v.T)
+        M_copy = M_copy - val * np.outer(vec, vec)
+        
+        if i % 10 == 0: print(f"  Found eigenvector {i}/{k}...")
+        
+    return np.array(eigenvalues), eigenvectors
+
+# --- MAIN LOGIC ---
 def load_and_process_image(path):
     img = cv2.imread(path)
-    if img is None:
-        raise ValueError(f"Images not found: {path}")
-    
-    # Resize (harusnya ga perlu sih)
-    img = cv2.resize(img, (300,200))
-    
+    if img is None: return None
+    # Resize to ensure consistent size (Speed optimization)
+    img = cv2.resize(img, (300, 200)) 
     B, G, R = img[:, :, 0], img[:, :, 1], img[:, :, 2]
     grayscale = 0.2126 * R + 0.7152 * G + 0.0722 * B
-    
     return grayscale.flatten()
 
 def fit(image_paths):
     N = len(image_paths)
-    print(f"Preprocessing {N} images..")
+    print(f"Loading {N} images...")
 
-    # Load data
     data_matrix = []
     valid_paths = []
 
-    for path in image_paths:
+    for i, path in enumerate(image_paths):
         vec = load_and_process_image(path)
         if vec is not None:
             data_matrix.append(vec)
             valid_paths.append(path)
+        # Show progress for large datasets
+        if i % 100 == 0: print(f"  Loaded {i}/{N}...")
 
+    # X = (Features x N)
     X = np.array(data_matrix).T 
     
-    # 1. Hitung Mean Face
+    print("Calculating Mean Face...")
     mean_face = np.mean(X, axis=1)
     
-    # Centering to mean
+    # Center Data
     A = X - mean_face[:, np.newaxis]
 
-    # L = A.T * T
-    print("Computing correlation matrix...")
+    print("Calculating Covariance Matrix...")
+    # L = A.T * A (size 523 x 523)
     L = A.T @ A
 
-    eigenvalues, eigenvectors_L = eigen_decomposition(L)
-
-    # Sort by eigen value
-    sorted_indices = np.argsort(eigenvalues)[::-1]
-    eigenvalues = eigenvalues[sorted_indices]
-    eigenvectors_L = eigenvectors_L[:, sorted_indices]
-
-    # Adjust K
-    k = 30
-    print(f"Done calculating {k} eigenvectors")
+    # --- USE POWER ITERATION INSTEAD OF QR ---
+    k = min(len(valid_paths), 30) # We only need top 30
+    eigenvalues, eigenvectors_L = get_top_k_eigen(L, k)
+    # ----------------------------------------
     
-    vk = eigenvectors_L[:, :k]
-    
-    # U = A * k
+    print("Calculating Eigenfaces...")
+    # Eigenfaces U = A * v
+    vk = eigenvectors_L # We already have top K, no need to slice
     U = A @ vk
     
-    # Normalise
+    # Normalize Eigenfaces
     for i in range(k):
         U[:, i] = normalize_vector(U[:, i])
 
-    # W = U.T * A
+    print("Projecting Database...")
+    # Weights = U.T * A
     projected_db = U.T @ A
-    
-    print("Pre-processing completed.")
     
     return mean_face, U, projected_db, valid_paths
 
-def save_model(mean_face, eigen_faces, projected_db, image_paths, target_size, filename="pca_model.json"):
-    print(f"saving as {filename}...")
-    
+def save_model(mean_face, eigen_faces, projected_db, image_paths, filename="hasil_training.json"):
+    print(f"Saving model to {filename}...")
     model_data = {
-        "target_width": target_size[0],
-        "target_height": target_size[1],
         "mean_face": mean_face.tolist(),
         "eigen_faces": eigen_faces.tolist(),
         "projected_db": projected_db.tolist(),
         "image_paths": image_paths
     }
-
     with open(filename, 'w') as f:
-        json.dump(model_data, f, indent = 4)
-    
-    print("Saving completed.")
+        json.dump(model_data, f)
+    print("Done!")
 
 if __name__ == "__main__":
-    folder_path = "../../data"
-
-    image_paths = []
+    folder_path = "data/covers"
+    print(f"Scanning {folder_path}...")
     
-    if not os.path.exists(folder_path):
-        print(f"Error: Folder '{folder_path}' not found!")
+    image_paths = glob.glob(os.path.join(folder_path, '*.jpg'))
+    image_paths.sort()
+
+    if not image_paths:
+        print("No images found.")
     else:
-        found_files = glob.glob(os.path.join(folder_path, '*.jpg'))
-        found_files.sort() 
-        image_paths.extend(found_files)
-
-        if len(image_paths) == 0:
-            print("Tidak ada gambar jpg di folder tersebut.")
-        else:
-            start_time = time.time()
-            mean_face, U, projected_db, valid_paths = fit(image_paths)
-            finish_time = time.time()
-
-            save_model(mean_face, U, projected_db, valid_paths, (300, 200), "hasil_training.json")
-            print("Preprocessing completed!")
-            print(f"Preprocessing duration: {finish_time-start_time} seconds")
+        start = time.time()
+        mean_face, U, projected_db, valid_paths = fit(image_paths)
+        save_model(mean_face, U, projected_db, valid_paths, "hasil_training.json")
+        print(f"Finished in {time.time()-start:.2f} seconds")
