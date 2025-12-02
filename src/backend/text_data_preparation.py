@@ -160,9 +160,9 @@ def eigen_power_iteration(tf_idf, num_iterations):
 
 def truncated_svd(tf_idf, k):
     tf_idf_array = np.array(tf_idf)
-    U = np.zeros((tf_idf.shape[0], k))
+    U = np.zeros((tf_idf_array.shape[0], k))
     S = np.zeros((k, k))
-    V_T = np.zeros((k, tf_idf.shape[1]))
+    V_T = np.zeros((k, tf_idf_array.shape[1]))
 
     for i in range(k):
         #Power iteration, cari eigenvalue dan eigenvector terbesar
@@ -178,22 +178,40 @@ def truncated_svd(tf_idf, k):
     return U, S, V_T
 
 def embedding(tf_idf):
-    tf_idf = np.array(tf_idf)
-    k = min(tf_idf.shape[0], tf_idf.shape[1], 100)
+    tf_idf_array = np.array(tf_idf)
+    k = min(tf_idf_array.shape[0], tf_idf_array.shape[1], 100)
     U, S, V_T = truncated_svd(tf_idf, k)
     D = np.matmul(S, V_T)
     for i in range(len(D)):
         norm = np.linalg.norm(D[i])
         if norm != 0:
             D[i] = D[i] / norm
-    return D
+    return U, S, V_T, D
+
+# def embed_query(tf_idf_query, U):
+
+#     tf_idf_query = np.array(tf_idf_query)
+    
+#     # Project onto U basis: (k × n_terms) @ (n_terms × n_queries) = (k × n_queries)
+#     query_coords = np.dot(U.T, tf_idf_query)
+    
+#     # Normalize each column (each query)
+#     col_norms = np.linalg.norm(query_coords, axis=0)
+#     nonzero = col_norms != 0
+#     query_coords[:, nonzero] = query_coords[:, nonzero] / col_norms[nonzero]
+    
+#     # Return as rows: (n_queries × k)
+#     return query_coords.T
 
 def similarity(d_query, d_documents):
-    list_similarity = []
+    list_similarity = np.array([])
     for document in d_documents:
-        sim = np.dot(d_query, document)
-        list_similarity.append(sim)
-    list_similarity = sorted(list_similarity)
+        if d_query == document:
+            continue
+        else:
+            sim = np.dot(d_query, document)
+            list_similarity = np.append(list_similarity, sim)
+    list_similarity = sorted(list_similarity, reverse=True)
     return list_similarity
 
 def driver():
@@ -204,10 +222,10 @@ def driver():
     term_document_matrix_query = matrix_document_term(processed_text_array, query)
     tf_idf_matrix = matrix_tf_idf(text_array, term_document_matrix)
     tf_idf_matrix_query = matrix_tf_idf(query, term_document_matrix_query)
-    d_documents = embedding(tf_idf_matrix)
-    d_query = embedding(tf_idf_matrix_query)
-    list_similarity = similarity(d_query, d_documents)
-    print(f"{list_similarity}\n")
+    U, S, V_T, d_documents = embedding(tf_idf_matrix)
+    # d_query = embed_query(tf_idf_matrix_query, S, V_T)
+    # list_similarity = similarity(d_query, d_documents)
+    # print(f"{list_similarity}\n")
 
 def main():
     # Test case, tinggal tambah/ubah kalau mau ngetes yang lain
