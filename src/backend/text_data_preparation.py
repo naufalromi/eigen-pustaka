@@ -186,7 +186,7 @@ def embedding(tf_idf):
         norm = np.linalg.norm(D[i])
         if norm != 0:
             D[i] = D[i] / norm
-    return U, S, V_T, D
+    return D
 
 # def embed_query(tf_idf_query, U):
 
@@ -204,52 +204,90 @@ def embedding(tf_idf):
 #     return query_coords.T
 
 def similarity(d_query, d_documents):
-    list_similarity = np.array([])
+    list_similarity = []
+    id = 0
     for document in d_documents:
-        if d_query == document:
+        sim = np.dot(d_query, document)
+        book_dict = {"id" : id, "sim" : sim}
+        list_similarity.append(book_dict)
+        id += 1
+    sorted_list = sorted(list_similarity, key=lambda x: x["sim"], reverse=True)
+    return sorted_list
+
+def getRecommendation(sorted_similarity_list, text_array, book_amount):
+    recommendations = []
+    print(sorted_similarity_list)
+    i = 0 
+    while (book_amount > 0 and i < len(sorted_similarity_list)):
+        book_dict = sorted_similarity_list[i]
+        if book_dict["sim"] == 1: # Buku yang 
+            i+=1
             continue
         else:
-            sim = np.dot(d_query, document)
-            list_similarity = np.append(list_similarity, sim)
-    list_similarity = sorted(list_similarity, reverse=True)
-    return list_similarity
+            isi_book = text_array[book_dict["id"]]
+            recommendations.append(isi_book)
+            i+=1
+            book_amount -= 1
+    return recommendations
 
-def driver():
-    text_array = ["Ayam gepuk pak gembus", "Ayam fatmawati", "Ayam ayaman", "New Zealand is beautiful", "Belajar Machine Learning untuk Pemula", "State of the Art Deep Learning", "Pemrograman Python Dasar", "Data Driven Decision Making", "Introduction to Artificial Intelligence", "Pemrosesan Bahasa Alami Natural Language Processing", "Dasar dasar Ilmu Komputer"]
-    query = ["Ayam geprek"]
+
+def LSA(text_array, query_index, book_amount):
     processed_text_array = processing_document_text(text_array)
     term_document_matrix = matrix_document_term(processed_text_array, text_array)
-    term_document_matrix_query = matrix_document_term(processed_text_array, query)
     tf_idf_matrix = matrix_tf_idf(text_array, term_document_matrix)
-    tf_idf_matrix_query = matrix_tf_idf(query, term_document_matrix_query)
-    U, S, V_T, d_documents = embedding(tf_idf_matrix)
-    # d_query = embed_query(tf_idf_matrix_query, S, V_T)
-    # list_similarity = similarity(d_query, d_documents)
-    # print(f"{list_similarity}\n")
+    d_documents = embedding(tf_idf_matrix)
+    d_query = d_documents[query_index]
+    list_similarity = similarity(d_query, d_documents)
+    recommendations = getRecommendation(list_similarity, text_array, book_amount)
+    for rec in recommendations:
+        print(rec)
 
 def main():
-    # Test case, tinggal tambah/ubah kalau mau ngetes yang lain
-    # tc1 = ["Among. Us", "Ayam gepuk pak gembus", "Ayam fatmawati", "Ayam ayaman", "New-Zealand", "state-of-the-art", "state of the art", "aku bukanlah superman tapi juga bisa nangis", "Dia adalah seseorang yang tinggal di bali", "Fisika Dasar"]
-    # tc2 = ["Ayam. geprek .gold ..';'' chick", "ayam geprek pak gembus", "New Zealand is beautiful", "Belajar Machine-Learning untuk Pemula", "State-of-the-Art Deep Learning", "Pemrograman Python Dasar", "Data-Driven Decision Making", "Introduction to Artificial Intelligence", "Pemrosesan Bahasa Alami (Natural Language Processing)", "Dasar-dasar Ilmu Komputer"]
-    # # Cek fungsi
-    # # token_array = tokenize_array(tc1)
-    # lowercase_text = lowercase_texts(tc2)
-    # print(f"{lowercase_text}\n")
-    # token_array = tokenize_array(tc2)
-    # print(f"{token_array}\n")
-    # normalized_array = normalize_textarray(token_array)
-    # print(f"{normalized_array}\n")
-    # lemmatized_array = lemmatize_textarray(normalized_array)
-    # print(f"{lemmatized_array}\n")
-    # stopwords_removed = remove_stopwords(lemmatized_array)
-    # print(f"{stopwords_removed}\n")
-    # # matrix_document_term(tc1, stopwords_removed)
-    # matrix_document_term(tc2)
-    # print(f"{matrix_term}\n")
-    driver()
+    text_array = ["Ayam gepuk pak gembus", "Ayam fatmawati", "Ayam ayaman", "New Zealand is beautiful", "Belajar Machine Learning untuk Pemula", "State of the Art Deep Learning", "Pemrograman Python Dasar", "Data Driven Decision Making", "Introduction to Artificial Intelligence", "Pemrosesan Bahasa Alami Natural Language Processing", "Dasar dasar Ilmu Komputer"]
+    query_index = 2
+    book_amount = 5
+    print(text_array[query_index])
+    LSA(text_array, 3, book_amount)
+    # assume udah ada text_array
 
-if __name__ == "__main__":
-    main()
+main()
+
+# def driver():
+#     text_array = ["Ayam gepuk pak gembus", "Ayam fatmawati", "Ayam ayaman", "New Zealand is beautiful", "Belajar Machine Learning untuk Pemula", "State of the Art Deep Learning", "Pemrograman Python Dasar", "Data Driven Decision Making", "Introduction to Artificial Intelligence", "Pemrosesan Bahasa Alami Natural Language Processing", "Dasar dasar Ilmu Komputer"]
+#     query = ["Ayam geprek"]
+#     processed_text_array = processing_document_text(text_array)
+#     term_document_matrix = matrix_document_term(processed_text_array, text_array)
+#     term_document_matrix_query = matrix_document_term(processed_text_array, query)
+#     tf_idf_matrix = matrix_tf_idf(text_array, term_document_matrix)
+#     tf_idf_matrix_query = matrix_tf_idf(query, term_document_matrix_query)
+#     U, S, V_T, d_documents = embedding(tf_idf_matrix)
+#     # d_query = embed_query(tf_idf_matrix_query, S, V_T)
+#     # list_similarity = similarity(d_query, d_documents)
+#     # print(f"{list_similarity}\n")
+
+# def main():
+#     # Test case, tinggal tambah/ubah kalau mau ngetes yang lain
+#     # tc1 = ["Among. Us", "Ayam gepuk pak gembus", "Ayam fatmawati", "Ayam ayaman", "New-Zealand", "state-of-the-art", "state of the art", "aku bukanlah superman tapi juga bisa nangis", "Dia adalah seseorang yang tinggal di bali", "Fisika Dasar"]
+#     # tc2 = ["Ayam. geprek .gold ..';'' chick", "ayam geprek pak gembus", "New Zealand is beautiful", "Belajar Machine-Learning untuk Pemula", "State-of-the-Art Deep Learning", "Pemrograman Python Dasar", "Data-Driven Decision Making", "Introduction to Artificial Intelligence", "Pemrosesan Bahasa Alami (Natural Language Processing)", "Dasar-dasar Ilmu Komputer"]
+#     # # Cek fungsi
+#     # # token_array = tokenize_array(tc1)
+#     # lowercase_text = lowercase_texts(tc2)
+#     # print(f"{lowercase_text}\n")
+#     # token_array = tokenize_array(tc2)
+#     # print(f"{token_array}\n")
+#     # normalized_array = normalize_textarray(token_array)
+#     # print(f"{normalized_array}\n")
+#     # lemmatized_array = lemmatize_textarray(normalized_array)
+#     # print(f"{lemmatized_array}\n")
+#     # stopwords_removed = remove_stopwords(lemmatized_array)
+#     # print(f"{stopwords_removed}\n")
+#     # # matrix_document_term(tc1, stopwords_removed)
+#     # matrix_document_term(tc2)
+#     # print(f"{matrix_term}\n")
+#     driver()
+
+# if __name__ == "__main__":
+#     main()
 
 
         
