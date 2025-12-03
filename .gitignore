@@ -1,2 +1,6 @@
 data/*
 !data/.gitkeep
+venv/*
+hasil_training.json
+__pycache__/
+*.py[cod]
