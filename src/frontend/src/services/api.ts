@@ -1,21 +1,35 @@
 export interface Book {
-  id: number | string; 
+  id: string | number;
   title: string;
   author: string;
-  year: number | string;
+  year: string | number;
   cover: string;
+  snippet?: string;    
+  similarity?: number; 
   contents?: string;
 }
 
-const API_URL = "http://localhost:8000"; 
+const API_BASE_URL = "http://localhost:8000";
+
 export const getAllBooks = async (): Promise<Book[]> => {
+  const response = await fetch(`${API_BASE_URL}/books`);
+  if (!response.ok) throw new Error("Gagal load buku");
+  return await response.json();
+};
+
+export const searchByLSA = async (query: string): Promise<Book[]> => {
   try {
-    const response = await fetch(`${API_URL}/books`);
-    if (!response.ok) throw new Error("Failed to fetch books");
+    const response = await fetch(`${API_BASE_URL}/search-text`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: query }),
+    });
+    
+    if (!response.ok) throw new Error("LSA search failed");
     return await response.json();
   } catch (error) {
-    console.error("API Error:", error);
-    return []; 
+    console.error("LSA Search Error:", error);
+    return [];
   }
 };
 
@@ -24,7 +38,7 @@ export const searchByImage = async (file: File): Promise<Book[]> => {
   formData.append('cover_image', file);
 
   try {
-    const response = await fetch(`${API_URL}/search-image`, {
+    const response = await fetch(`${API_BASE_URL}/search-image`, {
       method: 'POST',
       body: formData,
     });
@@ -38,7 +52,7 @@ export const searchByImage = async (file: File): Promise<Book[]> => {
 
 export const getBookById = async (id: string): Promise<Book | null> => {
   try {
-    const response = await fetch(`${API_URL}/books/${id}`);
+    const response = await fetch(`${API_BASE_URL}/books/${id}`);
     if (!response.ok) return null;
     return await response.json();
   } catch (error) {
@@ -48,7 +62,7 @@ export const getBookById = async (id: string): Promise<Book | null> => {
 
 export const getRecommendations = async (id: string): Promise<Book[]> => {
   try {
-    const response = await fetch(`${API_URL}/recommendations/${id}`);
+    const response = await fetch(`${API_BASE_URL}/recommendations/${id}`);
     if (!response.ok) return [];
     return await response.json();
   } catch (error) {
