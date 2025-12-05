@@ -1,4 +1,11 @@
-# EigenPustaka
+# EigenPustaka | IF2123 Tubes 1 Aljabar Linier dan Geometri
+# Ibeprofen 
+# Group Members
+| Nama | NIM |
+| --- | --- |
+| Kloce Paul William Saragih | 13524040 |
+| Muhammad Naufal Romi Annafi | 13524058 |
+| Nathan E. C. Marpaung | 13524062 |
 
 > *Smart E-Library powered by Linear Algebra (PCA & LSA)*
 
