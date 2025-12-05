@@ -62,7 +62,7 @@ const BookDetail = () => {
 
   return (
     <div className="min-h-screen bg-gray-100 dark:bg-gray-900 transition-colors duration-300">
-      <Navbar />
+      <Navbar onSearch={() => navigate('/')} onImageSearch={() => navigate('/')} />
 
       <main className="max-w-6xl mx-auto px-4 py-8">
         <button
@@ -94,12 +94,12 @@ const BookDetail = () => {
 
             <div className="md:col-span-2 p-8 md:p-10 flex flex-col h-[600px]"> 
               <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
-                Content
+                Content Preview
               </h2>
               
               <div className="flex-grow overflow-y-auto pr-4 border border-gray-100 dark:border-gray-700 rounded-lg p-4 bg-gray-50 dark:bg-gray-900/50">
                 <p className="text-lg leading-relaxed text-gray-700 dark:text-gray-300 text-justify whitespace-pre-wrap font-serif">
-                  {book.contents || "No content available."}
+                  {book.contents ? book.contents.substring(0, 2000) + "..." : "No content available."}
                 </p>
               </div>
               
@@ -116,27 +116,34 @@ const BookDetail = () => {
 
         <section>
           <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-6 flex items-center gap-3">
-            Recommended Books
+            Similar Books (LSA)
             <span className="text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 px-2.5 py-0.5 rounded-full">
-              Based on LSA
+              Top 10 Recommendations
             </span>
           </h3>
 
           {relatedBooks.length > 0 ? (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-6">
               {relatedBooks.map((related) => (
-                <div key={related.id} onClick={() => navigate(`/book/${related.id}`)} className="cursor-pointer transition-transform hover:scale-105">
+                <div key={related.id} onClick={() => navigate(`/book/${related.id}`)} className="cursor-pointer transition-transform hover:scale-105 relative group">
                   <BookCard
                     title={related.title}
                     author={related.author}
                     year={related.year}
                     coverUrl={related.cover}
                   />
+                  {related.similarity && (
+                    <div className="absolute top-2 right-2 bg-green-500 text-white text-[10px] font-bold px-2 py-1 rounded shadow-md z-10">
+                      {(related.similarity * 100).toFixed(0)}%
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
           ) : (
-            <p className="text-gray-600 dark:text-gray-400">No recommendations available.</p>
+            <div className="text-center py-10 bg-gray-50 dark:bg-gray-800 rounded-xl border border-dashed border-gray-300 dark:border-gray-700">
+              <p className="text-gray-500 dark:text-gray-400">No similar books found in the database.</p>
+            </div>
           )}
         </section>
       </main>

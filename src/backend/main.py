@@ -127,5 +127,28 @@ def get_book_detail(book_id):
         return jsonify(book)
     return jsonify({"error": "Book not found"}), 404
 
+@app.route('/recommendations/<path:book_id>', methods=['GET'])
+def get_recommendations(book_id):
+    if LSA_MODEL is None: return jsonify([])
+    
+    all_books = get_all_books_metadata()
+    
+    target_book = next((b for b in all_books if b['id'] == book_id), None)
+    if not target_book: return jsonify([])
+    
+    target_txt = target_book['txt_filename']
+    
+    lsa_results = lsa_engine.get_similar_books(target_txt, LSA_MODEL, top_k=10)
+    
+    recommendations = []
+    for res in lsa_results:
+        match = next((b for b in all_books if b['txt_filename'] == res['filename']), None)
+        if match:
+            book_data = match.copy()
+            book_data['similarity'] = res['score']
+            recommendations.append(book_data)
+            
+    return jsonify(recommendations)
+
 if __name__ == '__main__':
     app.run(debug=True, port=8000)
