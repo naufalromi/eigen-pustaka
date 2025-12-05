@@ -44,10 +44,10 @@ export const searchByImage = async (file: File): Promise<Book[]> => {
 // LSA: Search by keyword/text
 export const searchByLSA = async (query: string): Promise<Book[]> => {
   try {
-    const response = await fetch(`${API_BASE_URL}/search-keyword`, {
+    const response = await fetch(`${API_BASE_URL}/search-text`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ keyword: query, top_k: 20 }),
+      body: JSON.stringify({ query: query, top_k: 20 }),
     });
     
     if (!response.ok) throw new Error("LSA keyword search failed");

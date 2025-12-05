@@ -13,6 +13,12 @@ const BookDetail = () => {
   const [relatedBooks, setRelatedBooks] = useState<Book[]>([]); 
   const [isLoading, setIsLoading] = useState(true);
 
+  const handleSearchResults = (results: Book[], type: string) => {
+    console.log("Search triggered from Detail Page:", type);
+    // Navigate to Home.
+    navigate('/', { state: { searchResults: results, searchType: type } });
+  };
+
   useEffect(() => {
     const fetchData = async () => {
       if (!id) return;
@@ -62,8 +68,8 @@ const BookDetail = () => {
 
   return (
     <div className="min-h-screen bg-gray-100 dark:bg-gray-900 transition-colors duration-300">
-      {/* <Navbar onHomeClick={() => navigate('/')} />
-      <Navbar onSearch={() => navigate('/')} onImageSearch={() => navigate('/')} /> */}
+      {/* FIX 1: Pass the required prop to Navbar */}
+      <Navbar onSearchResults={handleSearchResults} />
 
       <main className="max-w-6xl mx-auto px-4 py-8">
         <button
@@ -100,7 +106,8 @@ const BookDetail = () => {
               
               <div className="flex-grow overflow-y-auto pr-4 border border-gray-100 dark:border-gray-700 rounded-lg p-4 bg-gray-50 dark:bg-gray-900/50 custom-scrollbar">
                 <p className="text-lg leading-relaxed text-gray-700 dark:text-gray-300 text-justify whitespace-pre-wrap font-serif">
-                  {book.contents ? book.contents.substring(0, 3000) + "..." : "No content preview available."}
+                  {/* FIX 2: Safely check for 'content' (Backend) or 'contents' (Interface) */}
+                  {(book as any).content || (book as any).contents || "No content preview available."}
                 </p>
               </div>
               
@@ -130,7 +137,10 @@ const BookDetail = () => {
               {relatedBooks.map((related) => (
                 <div 
                   key={related.id} 
-                  onClick={() => navigate(`/book/${related.id}`)} 
+                  onClick={() => {
+                    navigate(`/book/${related.id}`);
+                    window.scrollTo(0, 0); 
+                  }} 
                   className="cursor-pointer transition-all duration-300 hover:-translate-y-2 hover:shadow-xl rounded-xl group"
                 >
                   <div className="relative">

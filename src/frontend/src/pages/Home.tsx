@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom'; // 1. Import useLocation
 import Navbar from '../components/Navbar';
 import Hero from '../components/Hero';
 import { getAllBooks, type Book } from '../services/api';
 
 const Home = () => {
   const navigate = useNavigate();
+  const location = useLocation(); // 2. Hook to read the data sent from BookDetail
+
   const [books, setBooks] = useState<Book[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchResults, setSearchResults] = useState<Book[] | null>(null);
@@ -13,7 +15,22 @@ const Home = () => {
   
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
-  const booksPerPage = 24; // 4 rows × 6 columns
+  const booksPerPage = 24; 
+
+  // --- FIX: CHECK FOR INCOMING SEARCH RESULTS ---
+  useEffect(() => {
+    // If we arrived here from BookDetail with search results, load them!
+    if (location.state) {
+      const { searchResults: incomingResults, searchType: incomingType } = location.state;
+      if (incomingResults) {
+        setSearchResults(incomingResults);
+        setSearchType(incomingType || 'Search');
+        
+        // Clean up the state so it doesn't persist if we refresh
+        window.history.replaceState({}, document.title);
+      }
+    }
+  }, [location]);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -58,15 +75,13 @@ const Home = () => {
     window.scrollTo({ top: 400, behavior: 'smooth' });
   };
 
-  // Generate page numbers for pagination
+  // Generate page numbers
   const getPageNumbers = () => {
     const pages = [];
     const maxVisible = 7;
     
     if (totalPages <= maxVisible) {
-      for (let i = 1; i <= totalPages; i++) {
-        pages.push(i);
-      }
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
     } else {
       if (currentPage <= 4) {
         for (let i = 1; i <= 5; i++) pages.push(i);
@@ -84,7 +99,6 @@ const Home = () => {
         pages.push(totalPages);
       }
     }
-    
     return pages;
   };
 
@@ -102,19 +116,15 @@ const Home = () => {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-300">
       
-      {/* Navbar */}
       <Navbar onSearchResults={handleSearchResults} />
       
-      {/* Main Content */}
       <div className="pt-[72px]">
         
-        {/* Hero Section */}
+        {/* Only show Hero if NOT searching */}
         {!searchResults && <Hero books={books.slice(0, 8)} />}
         
-        {/* Book List Section */}
         <div className="px-6 md:px-12 py-12">
           
-          {/* Section Header */}
           <div className="mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
               <h2 className="text-gray-900 dark:text-gray-100 text-2xl font-semibold mb-1">
@@ -145,7 +155,7 @@ const Home = () => {
             )}
           </div>
           
-          {/* Book Grid */}
+          {/* BOOK GRID */}
           {currentBooks.length > 0 ? (
             <>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5">
@@ -166,7 +176,6 @@ const Home = () => {
                           loading="lazy"
                         />
                         
-                        {/* Overlay on Hover */}
                         <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                           <div className="absolute bottom-0 left-0 right-0 p-3">
                             <p className="text-white text-xs font-medium">View Details →</p>
@@ -181,7 +190,6 @@ const Home = () => {
                         )}
                       </div>
 
-                      {/* Book Info */}
                       <div className="p-3">
                         <h3 className="text-gray-900 dark:text-gray-100 text-sm font-medium line-clamp-2 leading-snug mb-1 min-h-[2.5rem]">
                           {book.title}
@@ -195,10 +203,9 @@ const Home = () => {
                 ))}
               </div>
 
-              {/* Pagination */}
+              {/* Pagination UI */}
               {totalPages > 1 && (
                 <div className="mt-12 flex justify-center items-center gap-2">
-                  {/* Previous Button */}
                   <button
                     onClick={() => paginate(currentPage - 1)}
                     disabled={currentPage === 1}
@@ -207,12 +214,9 @@ const Home = () => {
                     Previous
                   </button>
 
-                  {/* Page Numbers */}
                   {getPageNumbers().map((page, index) => (
                     page === '...' ? (
-                      <span key={`dots-${index}`} className="px-2 text-gray-500 dark:text-gray-500">
-                        ...
-                      </span>
+                      <span key={`dots-${index}`} className="px-2 text-gray-500 dark:text-gray-500">...</span>
                     ) : (
                       <button
                         key={page}
@@ -228,7 +232,6 @@ const Home = () => {
                     )
                   ))}
 
-                  {/* Next Button */}
                   <button
                     onClick={() => paginate(currentPage + 1)}
                     disabled={currentPage === totalPages}
@@ -242,9 +245,6 @@ const Home = () => {
           ) : (
             <div className="text-center py-20 bg-gray-100 dark:bg-gray-850 border border-gray-200 dark:border-gray-800">
               <div className="max-w-md mx-auto">
-                <svg className="w-20 h-20 mx-auto text-gray-400 dark:text-gray-600 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
                 <p className="text-gray-700 dark:text-gray-300 text-lg font-medium mb-2">No books found</p>
                 <p className="text-gray-500 dark:text-gray-500 text-sm mb-6">Try adjusting your search criteria</p>
                 {searchResults && (

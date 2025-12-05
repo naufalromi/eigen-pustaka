@@ -1,5 +1,4 @@
 import os
-import time
 import re
 import json
 import numpy as np
@@ -9,55 +8,32 @@ import concurrent.futures
 
 OUTPUT_DIR = "."
 
-
 from scipy.sparse import coo_matrix, issparse
-
 
 import nltk
 from nltk.tokenize import word_tokenize
 from nltk.stem import WordNetLemmatizer
-from nltk.corpus import stopwords
-
 
 DATA_FOLDER = "../../data/txt/"
 MAX_VOCAB_FEATURES = 10000 
 CPU_CORES = os.cpu_count() if os.cpu_count() else 4
-print(f"Dideteksi {CPU_CORES} core CPU untuk pemrosesan paralel.")
 
-
+MANUAL_STOPWORDS = set([
+    "a", "about", "above", "after", "again", "against", "ain", "all", "am", "an", "and", "any", "are", "aren", "aren't", "as", "at", "be", "because", "been", "before", "being", "below", "between", "both", "but", "by", "can", "couldn", "couldn't", "d", "did", "didn", "didn't", "do", "does", "doesn", "doesn't", "doing", "don", "don't", "down", "during", "each", "few", "for", "from", "further", "had", "hadn", "hadn't", "has", "hasn", "hasn't", "have", "haven", "haven't", "having", "he", "her", "here", "hers", "herself", "him", "himself", "his", "how", "i", "if", "in", "into", "is", "isn", "isn't", "it", "it's", "its", "itself", "just", "ll", "m", "ma", "me", "mightn", "mightn't", "more", "most", "mustn", "mustn't", "my", "myself", "needn", "needn't", "no", "nor", "not", "now", "o", "of", "off", "on", "once", "only", "or", "other", "our", "ours", "ourselves", "out", "over", "own", "re", "s", "same", "shan", "shan't", "she", "she's", "should", "should've", "shouldn", "shouldn't", "so", "some", "such", "t", "than", "that", "that'll", "the", "their", "theirs", "them", "themselves", "then", "there", "these", "they", "this", "those", "through", "to", "too", "under", "until", "up", "ve", "very", "was", "wasn", "wasn't", "we", "were", "weren", "weren't", "what", "when", "where", "which", "while", "who", "whom", "why", "will", "with", "won", "won't", "wouldn", "wouldn't", "y", "you", "you'd", "you'll", "you're", "you've", "your", "yours", "yourself", "yourselves", "could", "he'd", "he'll", "he's", "here's", "how's", "i'd", "i'll", "i'm", "i've", "let's", "ought", "she'd", "she'll", "that's", "there's", "they'd", "they'll", "they're", "they've", "we'd", "we'll", "we're", "we've", "what's", "when's", "where's", "who's", "why's", "would",'project', 'gutenberg', 'ebook', 'etext', 'file', 'produced', 
+    'online', 'distributed', 'page', 'chapter', 'released', 'edition', 'stored', 'email', 'instruction', 'set', 'title','license', 'copyright', 'foundation', 'use', 'start', 'end'
+])
 
 _wnl = None 
 _stop_words = None
 _lemma_cache = {} 
 
-
-
 def init_worker():
-    """
-    Menginisialisasi NLTK objects dan Lemmatizer Cache di setiap proses.
-    Menghilangkan overhead inisialisasi 532 kali.
-    """
     global _wnl, _stop_words, _lemma_cache
-    
-    
     _wnl = WordNetLemmatizer()
-    _stop_words = set(stopwords.words('english'))
-    gutenberg_junk = {
-        'project', 'gutenberg', 'ebook', 'etext', 'file', 'produced', 
-        'online', 'distributed', 'page', 'chapter', 'released', 
-        'edition', 'stored', 'email', 'instruction', 'set', 'title'
-    }
-    _stop_words.update(gutenberg_junk)
-    
-    
+    _stop_words = MANUAL_STOPWORDS 
     _lemma_cache = {}
 
-
 def clean_and_preprocess_optimized(file_path):
-    """
-    Membaca, membersihkan, dan me-lemmatize teks dari sebuah file.
-    Dijalankan secara paralel oleh setiap proses pekerja.
-    """
     global _wnl, _stop_words, _lemma_cache
 
     try:
@@ -66,25 +42,43 @@ def clean_and_preprocess_optimized(file_path):
     except Exception as e:
         print(f"Gagal membaca {file_path}: {e}")
         return os.path.basename(file_path), []
-
     
+    start_marker = "*** START OF THIS PROJECT GUTENBERG EBOOK"
+    end_marker = "*** END OF THIS PROJECT GUTENBERG EBOOK"
+    
+    start_idx = content.find(start_marker)
+    end_idx = content.find(end_marker)
+    
+    if start_idx != -1:
+        content_start = content.find('\n', start_idx)
+        if content_start != -1:
+            if end_idx != -1:
+                content = content[content_start:end_idx]
+            else:
+                content = content[content_start:]
+
     text = content.lower()
     text = re.sub(r'[^a-z\s]', ' ', text)
+    
     tokens = word_tokenize(text)
     
     clean_tokens = []
     
     for t in tokens:
+        if t in _stop_words or len(t) <= 2:
+            continue
+
         if t in _lemma_cache:
             lemma = _lemma_cache[t]
         else:
-            lemma = _wnl.lemmatize(t)
+            try:
+                lemma = _wnl.lemmatize(t)
+            except LookupError:
+                lemma = t
             _lemma_cache[t] = lemma
         
-        if lemma not in _stop_words and len(lemma) > 2:
-            clean_tokens.append(lemma)
-            
-    
+        clean_tokens.append(lemma)
+
     return os.path.basename(file_path), clean_tokens
 
 
@@ -246,9 +240,6 @@ def svd_via_deflation(A_tfidf, K):
         V_k_cols.append(v_k)
         term_to_subtract = lambda_k * np.outer(v_k, v_k)
         C_deflated -= term_to_subtract
-        
-        if (k + 1) % 10 == 0:
-            print(f"   -> Selesai mencari komponen ke-{k+1}")
 
     K_actual = len(singular_values)
     V_k = np.array(V_k_cols).T 
@@ -335,7 +326,6 @@ def export_lsa_model_to_json(D_norm, fnames, vocab, idf_vector, U_k, Sigma_k, fi
         print(f"[Eksportir] Gagal menyimpan JSON: {e}")
 
 def main():
-    start_time_total = time.time()
     A_raw, vocab, fnames = build_raw_sparse_matrix_optimized(DATA_FOLDER, max_features=MAX_VOCAB_FEATURES)
     
     if A_raw is None:
@@ -347,61 +337,23 @@ def main():
         return
 
     K_TOPICS = 100
-    print("\n" + "="*50)
-    print(f"FASE 3: SVD/LSA (K={K_TOPICS} Komponen Manual)")
-    print("="*50)
-    
-    start_time_svd = time.time()
-    
     
     U_k, Sigma_k, V_k, singular_values = svd_via_deflation(A_tfidf, K_TOPICS)
-    
-    end_time_svd = time.time()
-    duration_svd = end_time_svd - start_time_svd
-    
-    end_time_total = time.time()
-    duration_total = end_time_total - start_time_total
-
-    print(f"Durasi Kalkulasi SVD (Manual BPI): {duration_svd:.4f} detik")
-    print(f"Waktu Eksekusi TOTAL (Fase 1-3): {duration_total:.4f} detik")
     
     if U_k is None:
          print("SVD GAGAL. Periksa log BPI.")
          return
          
     K_actual = U_k.shape[1]
-    
-    print(f"\n--- Hasil Truncated SVD (K={K_actual}) ---")
-    print(f"Shape Matriks U_k (Term x K): {U_k.shape}")
-    print(f"Shape Matriks Sigma_k (K x K): {Sigma_k.shape}")
-    print(f"Shape Matriks V_k (Dokumen x K): {V_k.shape}")
-
-    
-    print("\n5 Nilai Singular Teratas:")
     for i, sig_val in enumerate(singular_values[:5]):
         print(f"  Sigma_{i+1}: {sig_val:.6f}")
 
     document_vectors_k = V_k[:3, :] 
     
-    df_doc_proj = pd.DataFrame(document_vectors_k,
-                               index=fnames[:3],
-                               columns=[f'Topic_{i+1}' for i in range(K_actual)])
+    df_doc_proj = pd.DataFrame(document_vectors_k, index=fnames[:3], columns=[f'Topic_{i+1}' for i in range(K_actual)])
     
-    print("\nSampel Vektor Dokumen (3 Dokumen Pertama pada Ruang Semantik K-Dimensi):")
-    print(df_doc_proj.iloc[:, :5].round(4))
-    print("\n" + "="*50)
-    print("FASE 4: MENGHITUNG & NORMALISASI DOCUMENT EMBEDDINGS")
-    print("="*50)
-    
-    start_time_embed = time.time()
     D = calculate_document_embeddings(V_k, Sigma_k)
     D_norm = normalize_embeddings(D)
-    duration_embed = time.time() - start_time_embed
-    print(f"Durasi Kalkulasi Embeddings: {duration_embed:.4f} detik")
-    print(f"Shape Matriks Embedding D_norm (Dokumen x K): {D_norm.shape}")  
-    print("\n" + "="*50)
-    print("FASE 5: EKSPOR DATA JSON")
-    print("="*50)
 
     export_lsa_model_to_json(
         D_norm=D_norm, 

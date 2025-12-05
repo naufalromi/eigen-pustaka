@@ -4,6 +4,7 @@ import re
 import glob
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
+import numpy as np
 
 import preprocess as pca
 import lsa_engine 
@@ -78,23 +79,46 @@ def get_books():
 @app.route('/search-text', methods=['POST'])
 def search_text_route():
     if LSA_MODEL is None: return jsonify({"error": "LSA Not Ready"}), 500
+    
     data = request.json
-    query = data.get('query', '')
+    query = data.get('query', '').lower().strip()
+    
     if not query: return jsonify([])
 
-    results = lsa_engine.search_lsa(query, LSA_MODEL)
-    
     all_books = get_all_books_metadata()
-    matched_books = []
     
-    for res in results:
-        match = next((b for b in all_books if b['txt_filename'] == res['filename']), None)
-        if match:
-            book_data = match.copy()
-            book_data['similarity'] = res['score']
-            matched_books.append(book_data)
+    results_map = {}
+
+    for book in all_books:
+        if query in book['title'].lower() or query in book['author'].lower():
+            book_entry = book.copy()
+            book_entry['similarity'] = 1.0 
+            book_entry['match_type'] = 'Title/Author Match'
             
-    return jsonify(matched_books)
+            results_map[book['id']] = book_entry
+
+    try:
+        lsa_results = lsa_engine.search_lsa(query, LSA_MODEL)
+        
+        for res in lsa_results:
+            match = next((b for b in all_books if b['txt_filename'] == res['filename']), None)
+            
+            if match:
+                if match['id'] not in results_map:
+                    book_entry = match.copy()
+                    book_entry['similarity'] = res['score']
+                    book_entry['match_type'] = 'LSA Semantic Match'
+                    results_map[match['id']] = book_entry
+                else:
+                    pass
+                    
+    except Exception as e:
+        print(f"[SERVER] LSA Search Error: {e}")
+
+    final_results = list(results_map.values())
+    final_results.sort(key=lambda x: x['similarity'], reverse=True)
+            
+    return jsonify(final_results)
 
 @app.route('/search-image', methods=['POST'])
 def search_image_route():
@@ -109,22 +133,47 @@ def search_image_route():
         results = pca.search_image_pca(save_path, PCA_MODEL)
         all_books = get_all_books_metadata()
         enriched_results = []
+        
         for res in results[:10]: 
-            book_details = next((b for b in all_books if b['id'] == res['image_filename']), None)
+            search_id = os.path.basename(res['image_filename'])
+            book_details = next((b for b in all_books if b['id'] == search_id), None)
+            
             if book_details:
                 bd = book_details.copy()
-                bd['similarity'] = 1.0 / (1.0 + res['score'])
+                dist = res['score']
+                sensitivity = 5000 
+                percentage = np.exp(-dist / sensitivity)
+                bd['similarity'] = float(percentage)
                 enriched_results.append(bd)
+            else:
+                print(f"[DEBUG] Could not find metadata for cleaned ID: {search_id}")
+
         return jsonify(enriched_results)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+def read_book_content(txt_filename):
+    txt_path = os.path.join(DATA_ROOT, "txt", txt_filename)
+    if not os.path.exists(txt_path):
+        return "Content file not found."
+    try:
+        with open(txt_path, 'r', encoding='utf-8', errors='ignore') as f:
+            return f.read()
+    except Exception as e:
+        return f"Error reading file: {str(e)}"
 
 @app.route('/books/<path:book_id>', methods=['GET'])
 def get_book_detail(book_id):
     all_books = get_all_books_metadata()
     book = next((b for b in all_books if b['id'] == book_id), None)
+    
     if book:
-        return jsonify(book)
+        full_content = read_book_content(book['txt_filename'])
+        book_with_content = book.copy()
+        book_with_content['content'] = full_content 
+        
+        return jsonify(book_with_content)
+        
     return jsonify({"error": "Book not found"}), 404
 
 @app.route('/recommendations/<path:book_id>', methods=['GET'])
@@ -149,6 +198,31 @@ def get_recommendations(book_id):
             recommendations.append(book_data)
             
     return jsonify(recommendations)
+
+@app.route('/search-document', methods=['POST'])
+def search_document_route():
+    if LSA_MODEL is None: return jsonify({"error": "LSA Not Ready"}), 500
+    if 'document' not in request.files: return jsonify({"error": "No document uploaded"}), 400
+    
+    file = request.files['document']
+    try:
+        content = file.read().decode('utf-8', errors='ignore')
+    except Exception as e:
+        return jsonify({"error": f"Failed to read file: {str(e)}"}), 400
+    
+    results = lsa_engine.search_lsa(content, LSA_MODEL)
+    
+    all_books = get_all_books_metadata()
+    matched_books = []
+    
+    for res in results:
+        match = next((b for b in all_books if b['txt_filename'] == res['filename']), None)
+        if match:
+            book_data = match.copy()
+            book_data['similarity'] = res['score']
+            matched_books.append(book_data)
+            
+    return jsonify(matched_books)
 
 if __name__ == '__main__':
     app.run(debug=True, port=8000)

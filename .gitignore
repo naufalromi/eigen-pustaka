@@ -2,5 +2,6 @@ data/*
 !data/.gitkeep
 venv/*
 hasil_training.json
+lsa_mode_data.json
 __pycache__/
 *.py[cod]
