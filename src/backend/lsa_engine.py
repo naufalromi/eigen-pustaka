@@ -221,31 +221,35 @@ def load_lsa_model():
 def search_lsa(query_text, model, top_k=10):
     """
     Melakukan pencarian teks bebas terhadap model LSA.
-    Mengembalikan list of dict: [{'index': 0, 'score': 0.95}, ...]
     """
     vocab_map = model["vocab_map"]
     idf_vector = model["idf_vector"]
     U_k = model["U_k"]
     D_norm = model["D_norm"]
     
-    # 1. Preprocess Query
     text = query_text.lower()
     text = re.sub(r'[^a-z\s]', ' ', text)
     tokens = text.split()
     
     wnl = WordNetLemmatizer()
-    valid_tokens = [wnl.lemmatize(t) for t in tokens if t in vocab_map]
     
+    valid_tokens = []
+    for t in tokens:
+        lemma = wnl.lemmatize(t)
+        if lemma in vocab_map:
+            valid_tokens.append(lemma)
+
     if not valid_tokens:
         return []
 
     M = len(vocab_map)
     q_raw = np.zeros(M, dtype=np.float32)
+    
     for t in valid_tokens:
         q_raw[vocab_map[t]] += 1.0
         
     q_tfidf = q_raw * idf_vector
-    q_latent = np.dot(q_tfidf, U_k) # Folding-in: q * U
+    q_latent = np.dot(q_tfidf, U_k) 
     
     norm_val = np.linalg.norm(q_latent)
     if norm_val > 0:
@@ -256,7 +260,8 @@ def search_lsa(query_text, model, top_k=10):
     scores = np.dot(q_norm, D_norm.T)
     
     results = []
-    top_indices = np.argsort(scores)[::-1][:top_k]
+    limit = min(top_k, len(scores))
+    top_indices = np.argsort(scores)[::-1][:limit]
     
     for idx in top_indices:
         score = float(scores[idx])
