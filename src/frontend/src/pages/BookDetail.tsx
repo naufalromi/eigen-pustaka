@@ -62,8 +62,8 @@ const BookDetail = () => {
 
   return (
     <div className="min-h-screen bg-gray-100 dark:bg-gray-900 transition-colors duration-300">
-      <Navbar onHomeClick={() => navigate('/')} />
-      <Navbar onSearch={() => navigate('/')} onImageSearch={() => navigate('/')} />
+      {/* <Navbar onHomeClick={() => navigate('/')} />
+      <Navbar onSearch={() => navigate('/')} onImageSearch={() => navigate('/')} /> */}
 
       <main className="max-w-6xl mx-auto px-4 py-8">
         <button

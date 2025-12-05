@@ -1,25 +1,19 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
-import BookCard from '../components/BookCard';
-import Pagination from '../components/Pagination';
-import SearchLSA from '../components/SearchLSA';
-import { getAllBooks, searchByLSA, type Book } from '../services/api'; 
+import Hero from '../components/Hero';
+import { getAllBooks, type Book } from '../services/api';
 
 const Home = () => {
   const navigate = useNavigate();
-
   const [books, setBooks] = useState<Book[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [searchResults, setSearchResults] = useState<Book[] | null>(null);
+  const [searchType, setSearchType] = useState<string>('');
   
-  const [searchTerm, setSearchTerm] = useState("");
-  const [imageSearchResults, setImageSearchResults] = useState<Book[] | null>(null);
-  const [lsaResults, setLsaResults] = useState<Book[] | null>(null);
-  
-  const [showLsaPanel, setShowLsaPanel] = useState(false);
-
+  // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage] = useState(8); 
+  const booksPerPage = 24; // 4 rows × 6 columns
 
   useEffect(() => {
     const fetchData = async () => {
@@ -28,7 +22,7 @@ const Home = () => {
         const data = await getAllBooks();
         setBooks(data);
       } catch (error) {
-        console.error(error);
+        console.error("Error loading books:", error);
       } finally {
         setIsLoading(false);
       }
@@ -37,158 +31,234 @@ const Home = () => {
     fetchData();
   }, []);
 
-  const handleResetHome = () => {
-    setSearchTerm("");           
-    setImageSearchResults(null); 
-    setLsaResults(null);            
-    setShowLsaPanel(false);  
-    setCurrentPage(1);           
+  const handleSearchResults = (results: Book[], type: string) => {
+    setSearchResults(results);
+    setSearchType(type);
+    setCurrentPage(1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleLsaSearch = async (query: string) => {
-    setIsLoading(true);
-    try {
-      const results = await searchByLSA(query);
-      setLsaResults(results);
-      setImageSearchResults(null);
-      setSearchTerm("");
-      setCurrentPage(1);
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setIsLoading(false);
-    }
+  const clearSearch = () => {
+    setSearchResults(null);
+    setSearchType('');
+    setCurrentPage(1);
   };
 
-  let displayedBooks = books;
-  if (imageSearchResults) {
-    displayedBooks = imageSearchResults;
-  } else if (lsaResults) {
-    displayedBooks = lsaResults;
-  } else {
-    displayedBooks = books.filter((book) => 
-      book.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      book.author.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-  }
-
-  const indexOfLastBook = currentPage * itemsPerPage;
-  const indexOfFirstBook = indexOfLastBook - itemsPerPage;
-  const currentBooks = displayedBooks.slice(indexOfFirstBook, indexOfLastBook);
+  // Determine which books to display
+  const displayBooks = searchResults || books;
+  
+  // Calculate pagination
+  const indexOfLastBook = currentPage * booksPerPage;
+  const indexOfFirstBook = indexOfLastBook - booksPerPage;
+  const currentBooks = displayBooks.slice(indexOfFirstBook, indexOfLastBook);
+  const totalPages = Math.ceil(displayBooks.length / booksPerPage);
 
   const paginate = (pageNumber: number) => {
     setCurrentPage(pageNumber);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 400, behavior: 'smooth' });
   };
+
+  // Generate page numbers for pagination
+  const getPageNumbers = () => {
+    const pages = [];
+    const maxVisible = 7;
+    
+    if (totalPages <= maxVisible) {
+      for (let i = 1; i <= totalPages; i++) {
+        pages.push(i);
+      }
+    } else {
+      if (currentPage <= 4) {
+        for (let i = 1; i <= 5; i++) pages.push(i);
+        pages.push('...');
+        pages.push(totalPages);
+      } else if (currentPage >= totalPages - 3) {
+        pages.push(1);
+        pages.push('...');
+        for (let i = totalPages - 4; i <= totalPages; i++) pages.push(i);
+      } else {
+        pages.push(1);
+        pages.push('...');
+        for (let i = currentPage - 1; i <= currentPage + 1; i++) pages.push(i);
+        pages.push('...');
+        pages.push(totalPages);
+      }
+    }
+    
+    return pages;
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center transition-colors duration-300">
+        <div className="text-center">
+          <div className="w-14 h-14 border-3 border-gray-300 dark:border-gray-700 border-t-gray-800 dark:border-t-gray-300 rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-gray-800 dark:text-gray-200 text-base font-medium">Loading Library</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-300">
       
-      <Navbar 
-        onSearch={(text) => {
-          setSearchTerm(text);
-          if (text) {
-            setImageSearchResults(null);
-            setLsaResults(null);
-          }
-          setCurrentPage(1);
-        }}
-        onImageSearch={(results) => {
-          setImageSearchResults(results as Book[]);
-          setLsaResults(null);
-          setSearchTerm("");
-          setCurrentPage(1);
-        }}
-        onHomeClick={handleResetHome} 
-      />
+      {/* Navbar */}
+      <Navbar onSearchResults={handleSearchResults} />
       
-      <div className="p-8">
-        <div className="max-w-6xl mx-auto mb-6 flex justify-end">
-          <button 
-            onClick={() => setShowLsaPanel(!showLsaPanel)}
-            className={`px-4 py-2 rounded-full font-medium text-sm transition-all border
-              ${showLsaPanel 
-                ? 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100' 
-                : 'bg-white text-blue-600 border-blue-200 hover:bg-blue-50'
-              }`}
-          >
-            {showLsaPanel ? "Close LSA Search" : "Try LSA Search"}
-          </button>
-        </div>
-
-        {showLsaPanel && (
-          <div className="max-w-4xl mx-auto mb-8">
-            <SearchLSA onSearch={handleLsaSearch} isLoading={isLoading} />
+      {/* Main Content */}
+      <div className="pt-[72px]">
+        
+        {/* Hero Section */}
+        {!searchResults && <Hero books={books.slice(0, 8)} />}
+        
+        {/* Book List Section */}
+        <div className="px-6 md:px-12 py-12">
+          
+          {/* Section Header */}
+          <div className="mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div>
+              <h2 className="text-gray-900 dark:text-gray-100 text-2xl font-semibold mb-1">
+                {searchResults ? 'Search Results' : 'All Books'}
+              </h2>
+              <p className="text-gray-600 dark:text-gray-400 text-sm">
+                {searchResults ? (
+                  <>
+                    {displayBooks.length} books found
+                    <span className="mx-2">•</span>
+                    <span className="text-blue-700 dark:text-blue-400 font-medium">{searchType}</span>
+                  </>
+                ) : (
+                  <>
+                    Showing {indexOfFirstBook + 1}–{Math.min(indexOfLastBook, displayBooks.length)} of {displayBooks.length} books
+                  </>
+                )}
+              </p>
+            </div>
+            
+            {searchResults && (
+              <button
+                onClick={clearSearch}
+                className="px-4 py-2 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 text-sm font-medium transition-colors"
+              >
+                ← Clear Search
+              </button>
+            )}
           </div>
-        )}
-
-        <header className="mb-10 max-w-6xl mx-auto flex justify-between items-end">
-          <div>
-            <h1 className="text-4xl font-extrabold text-gray-900 dark:text-white mb-2">
-              {imageSearchResults 
-                ? "Visual Search Results" 
-                : lsaResults 
-                  ? "LSA Document Results" 
-                  : "Library Collection"}
-            </h1>
-            <p className="text-gray-600 dark:text-gray-400">
-              {isLoading 
-                ? "Loading..." 
-                : `Showing ${displayedBooks.length > 0 ? indexOfFirstBook + 1 : 0} - ${Math.min(indexOfLastBook, displayedBooks.length)} of ${displayedBooks.length} results`}
-            </p>
-          </div>
-
-          {(imageSearchResults || lsaResults) && (
-            <button 
-              onClick={handleResetHome}
-              className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
-            >
-              Clear Search &times;
-            </button>
-          )}
-        </header>
-
-        {isLoading ? (
-          <div className="flex justify-center py-20">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-          </div>
-        ) : (
-          <main className="max-w-6xl mx-auto">
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-              {currentBooks.length > 0 ? (
-                currentBooks.map((book) => (
-                  <div key={book.id} onClick={() => navigate(`/book/${book.id}`)} className="cursor-pointer relative">
-                    <BookCard 
-                      title={book.title}
-                      author={book.author}
-                      year={book.year}
-                      coverUrl={book.cover} 
-                    />
-                     {book.similarity && (
-                        <div className="absolute top-2 right-2 bg-green-500 text-white text-xs font-bold px-2 py-1 rounded shadow-md z-10">
-                          {(book.similarity * 100).toFixed(0)}% Match
+          
+          {/* Book Grid */}
+          {currentBooks.length > 0 ? (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5">
+                {currentBooks.map((book) => (
+                  <div
+                    key={book.id}
+                    onClick={() => navigate(`/book/${book.id}`)}
+                    className="group cursor-pointer"
+                  >
+                    <div className="bg-white dark:bg-gray-850 border border-gray-200 dark:border-gray-800 overflow-hidden transition-all duration-200 hover:border-gray-400 dark:hover:border-gray-700 hover:shadow-md">
+                      
+                      {/* Book Cover */}
+                      <div className="relative aspect-[2/3] bg-gray-100 dark:bg-gray-800">
+                        <img
+                          src={book.cover}
+                          alt={book.title}
+                          className="w-full h-full object-cover"
+                          loading="lazy"
+                        />
+                        
+                        {/* Overlay on Hover */}
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                          <div className="absolute bottom-0 left-0 right-0 p-3">
+                            <p className="text-white text-xs font-medium">View Details →</p>
+                          </div>
                         </div>
-                      )}
+
+                        {/* Similarity Badge */}
+                        {book.similarity && (
+                          <div className="absolute top-2 right-2 bg-green-700 dark:bg-green-600 text-white text-xs font-semibold px-2 py-1">
+                            {(book.similarity * 100).toFixed(0)}%
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Book Info */}
+                      <div className="p-3">
+                        <h3 className="text-gray-900 dark:text-gray-100 text-sm font-medium line-clamp-2 leading-snug mb-1 min-h-[2.5rem]">
+                          {book.title}
+                        </h3>
+                        <p className="text-gray-600 dark:text-gray-400 text-xs line-clamp-1">
+                          {book.author}
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                ))
-              ) : (
-                <div className="col-span-full text-center py-20">
-                  <p className="text-gray-500 text-lg">No books found.</p>
+                ))}
+              </div>
+
+              {/* Pagination */}
+              {totalPages > 1 && (
+                <div className="mt-12 flex justify-center items-center gap-2">
+                  {/* Previous Button */}
+                  <button
+                    onClick={() => paginate(currentPage - 1)}
+                    disabled={currentPage === 1}
+                    className="px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-850 border border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    Previous
+                  </button>
+
+                  {/* Page Numbers */}
+                  {getPageNumbers().map((page, index) => (
+                    page === '...' ? (
+                      <span key={`dots-${index}`} className="px-2 text-gray-500 dark:text-gray-500">
+                        ...
+                      </span>
+                    ) : (
+                      <button
+                        key={page}
+                        onClick={() => paginate(page as number)}
+                        className={`min-w-[38px] px-3 py-2 text-sm font-medium transition-colors ${
+                          currentPage === page
+                            ? 'bg-gray-900 dark:bg-gray-200 text-white dark:text-gray-900 border border-gray-900 dark:border-gray-200'
+                            : 'text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-850 border border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800'
+                        }`}
+                      >
+                        {page}
+                      </button>
+                    )
+                  ))}
+
+                  {/* Next Button */}
+                  <button
+                    onClick={() => paginate(currentPage + 1)}
+                    disabled={currentPage === totalPages}
+                    className="px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-850 border border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    Next
+                  </button>
                 </div>
               )}
+            </>
+          ) : (
+            <div className="text-center py-20 bg-gray-100 dark:bg-gray-850 border border-gray-200 dark:border-gray-800">
+              <div className="max-w-md mx-auto">
+                <svg className="w-20 h-20 mx-auto text-gray-400 dark:text-gray-600 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <p className="text-gray-700 dark:text-gray-300 text-lg font-medium mb-2">No books found</p>
+                <p className="text-gray-500 dark:text-gray-500 text-sm mb-6">Try adjusting your search criteria</p>
+                {searchResults && (
+                  <button
+                    onClick={clearSearch}
+                    className="px-5 py-2 bg-gray-900 dark:bg-gray-200 text-white dark:text-gray-900 text-sm font-medium hover:bg-gray-800 dark:hover:bg-gray-300 transition-colors"
+                  >
+                    Browse All Books
+                  </button>
+                )}
+              </div>
             </div>
-
-            {displayedBooks.length > itemsPerPage && (
-              <Pagination 
-                itemsPerPage={itemsPerPage}
-                totalItems={displayedBooks.length}
-                paginate={paginate}
-                currentPage={currentPage}
-              />
-            )}
-          </main>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );

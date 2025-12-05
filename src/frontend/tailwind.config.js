@@ -1,13 +1,22 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  darkMode: 'class', // <--- THIS IS THE MISSING KEY. ADD IT HERE.
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
-    "./src/components/**/*.{js,ts,jsx,tsx}" 
   ],
+  darkMode: 'class',
   theme: {
-    extend: {},
+    extend: {
+      colors: {
+        // Custom gray-850 for subtle dark mode backgrounds
+        gray: {
+          850: '#1a1a1a',
+        },
+      },
+      borderWidth: {
+        '3': '3px',
+      },
+    },
   },
   plugins: [],
 }
