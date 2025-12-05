@@ -1,132 +1,131 @@
 import os
 import json
-import random
 import re
+import glob
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
-from search_engine import search
+
+import preprocess as pca
+import lsa_engine 
 
 app = Flask(__name__)
 CORS(app)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_ROOT = os.path.join(BASE_DIR, '..', '..', 'data') 
-TEST_FOLDER = os.path.join(BASE_DIR, '..', '..', 'test')
-MAPPER_PATH = os.path.join(DATA_ROOT, 'mapper.json')
+DATA_ROOT = os.path.join(BASE_DIR, "../../data")
+MAPPER_PATH = os.path.join(DATA_ROOT, "mapper.json")
+COVERS_FOLDER = os.path.join(DATA_ROOT, "covers")
+PCA_MODEL_PATH = os.path.join(BASE_DIR, "hasil_training.json")
 
-def get_metadata_from_txt(txt_relative_path):
-    full_path = os.path.join(DATA_ROOT, txt_relative_path)
+LSA_MODEL = None
+PCA_MODEL = None
 
-    author = "Unknown Author"
-    contents = "No content available."
-
-    if not os.path.exists(full_path):
-        return author, contents
-
-    try:
-        with open(full_path, 'r', encoding='utf-8', errors='ignore') as f:
-            content = f.read() 
-
-            header = content[:10000]
-            match_standard = re.search(r"Author:\s*(.+)", header, re.IGNORECASE)
-            match_by = re.search(r"^\s*by\s+([A-Z][a-zA-Z \.]+)", header, re.MULTILINE)
-
-            if match_standard:
-                author = match_standard.group(1).strip()
-            elif match_by:
-                author = match_by.group(1).strip()
-
-            author = author.replace('*', '').strip()
-            contents = content.strip()
-
-    except Exception as e:
-        print(f"Error reading text file: {e}")
-
-    return author, contents
-
-def get_all_books_from_mapper():
-    books = []
+def initialize_app():
+    global LSA_MODEL, PCA_MODEL
+    print("\n[SERVER] Init...")
     
-    if not os.path.exists(MAPPER_PATH):
-        return []
+    LSA_MODEL = lsa_engine.load_lsa_model()
+    if LSA_MODEL is None:
+        print("[SERVER] Training LSA...")
+        LSA_MODEL = lsa_engine.train_lsa_model()
+    else:
+        print("[SERVER] LSA Ready.")
 
+    if os.path.exists(PCA_MODEL_PATH):
+        PCA_MODEL = pca.load_model_json(PCA_MODEL_PATH)
+        print("[SERVER] PCA Ready.")
+    else:
+        print("[SERVER] Training PCA...")
+        image_paths = glob.glob(os.path.join(COVERS_FOLDER, '*.jpg'))
+        image_paths.sort()
+        if image_paths:
+            try:
+                mean_face, U, projected_db, valid_paths = pca.fit(image_paths)
+                pca.save_model_json(mean_face, U, projected_db, valid_paths, PCA_MODEL_PATH)
+                PCA_MODEL = pca.load_model_json(PCA_MODEL_PATH)
+                print("[SERVER] PCA Done.")
+            except Exception as e:
+                print(f"[SERVER] PCA Error: {e}")
+
+initialize_app()
+
+def get_all_books_metadata():
+    if not os.path.exists(MAPPER_PATH): return []
     with open(MAPPER_PATH, 'r') as f:
         data = json.load(f)
-
-    for key, info in data.items():
-        cover_filename = os.path.basename(info['cover'])
-        
-        author, contents = get_metadata_from_txt(info['txt'])
-
-        books.append({
-            "id": cover_filename,
-            "title": info['title'],
-            "author": author,     
-            "year": "N/A",
-            "cover": f"http://localhost:8000/images/{cover_filename}",
-            "contents": contents
-        })
     
+    books = []
+    for _, info in data.items():
+        cover_file = os.path.basename(info['cover'])
+        txt_file = os.path.basename(info['txt'])
+        books.append({
+            "id": cover_file, 
+            "txt_filename": txt_file,
+            "title": info['title'],
+            "author": "Unknown Author",
+            "cover": f"http://localhost:8000/images/{cover_file}",
+        })
     return books
 
 @app.route('/images/<path:filename>')
 def serve_image(filename):
-    return send_from_directory(os.path.join(DATA_ROOT, 'covers'), filename)
-
-@app.route('/search-image', methods=['POST'])
-def search_image_route():
-    if 'cover_image' not in request.files:
-        return jsonify({"error": "No image uploaded"}), 400
-    
-    file = request.files['cover_image']
-    
-    if not os.path.exists(TEST_FOLDER):
-        os.makedirs(TEST_FOLDER)
-        
-    save_path = os.path.join(TEST_FOLDER, 'test_query.jpg')
-    file.save(save_path)
-    
-    try:
-        results = search(save_path)
-        all_books = get_all_books_from_mapper()
-        enriched_results = []
-        for res in results:
-            book_details = next((b for b in all_books if b['id'] == res['id']), None)
-            if book_details:
-                book_details_copy = book_details.copy()
-                book_details_copy['author'] = f"{book_details['author']} ({res['author']})"
-                enriched_results.append(book_details_copy)
-        
-        return jsonify(enriched_results)
-        
-    except Exception as e:
-        print("Search Error:", e)
-        return jsonify({"error": str(e)}), 500
+    return send_from_directory(COVERS_FOLDER, filename)
 
 @app.route('/books', methods=['GET'])
 def get_books():
-    books = get_all_books_from_mapper()
-    query = request.args.get('query', '').lower()
-    if query:
-        books = [b for b in books if query in b['title'].lower() or query in b['author'].lower()]
-    return jsonify(books)
+    return jsonify(get_all_books_metadata())
+
+@app.route('/search-text', methods=['POST'])
+def search_text_route():
+    if LSA_MODEL is None: return jsonify({"error": "LSA Not Ready"}), 500
+    data = request.json
+    query = data.get('query', '')
+    if not query: return jsonify([])
+
+    results = lsa_engine.search_lsa(query, LSA_MODEL)
+    
+    all_books = get_all_books_metadata()
+    matched_books = []
+    
+    for res in results:
+        match = next((b for b in all_books if b['txt_filename'] == res['filename']), None)
+        if match:
+            book_data = match.copy()
+            book_data['similarity'] = res['score']
+            matched_books.append(book_data)
+            
+    return jsonify(matched_books)
+
+@app.route('/search-image', methods=['POST'])
+def search_image_route():
+    if PCA_MODEL is None: return jsonify({"error": "PCA Not Ready"}), 500
+    if 'cover_image' not in request.files: return jsonify({"error": "No image"}), 400
+    
+    file = request.files['cover_image']
+    save_path = os.path.join(BASE_DIR, 'query.jpg')
+    file.save(save_path)
+    
+    try:
+        results = pca.search_image_pca(save_path, PCA_MODEL)
+        all_books = get_all_books_metadata()
+        enriched_results = []
+        for res in results[:10]: 
+            book_details = next((b for b in all_books if b['id'] == res['image_filename']), None)
+            if book_details:
+                bd = book_details.copy()
+                bd['similarity'] = 1.0 / (1.0 + res['score'])
+                enriched_results.append(bd)
+        return jsonify(enriched_results)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 @app.route('/books/<path:book_id>', methods=['GET'])
 def get_book_detail(book_id):
-    books = get_all_books_from_mapper()
-    book = next((b for b in books if b['id'] == book_id), None)
+    all_books = get_all_books_metadata()
+    book = next((b for b in all_books if b['id'] == book_id), None)
     if book:
         return jsonify(book)
-    else:
-        return jsonify({"error": "Book not found"}), 404
-
-@app.route('/recommendations/<path:book_id>', methods=['GET'])
-def get_recommendations(book_id):
-    books = get_all_books_from_mapper()
-    other_books = [b for b in books if b['id'] != book_id]
-    random.shuffle(other_books)
-    return jsonify(other_books[:3])
+    return jsonify({"error": "Book not found"}), 404
 
 if __name__ == '__main__':
-    print(f"Server running...")
     app.run(debug=True, port=8000)

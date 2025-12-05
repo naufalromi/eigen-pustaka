@@ -6,22 +6,18 @@ import numpy as np
 import concurrent.futures
 from collections import Counter
 from scipy.sparse import coo_matrix, issparse
-
-# NLTK Imports
 import nltk
 from nltk.tokenize import word_tokenize
 from nltk.stem import WordNetLemmatizer
 from nltk.corpus import stopwords
 
-# --- KONFIGURASI GLOBAL ---
-# Path ini relatif terhadap lokasi file ini (src/backend/)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_FOLDER = os.path.join(BASE_DIR, "../../data/txt/")
 MODEL_PATH = os.path.join(BASE_DIR, "lsa_model_data.json")
 MAX_VOCAB_FEATURES = 10000 
 CPU_CORES = min(os.cpu_count() or 1, 4)
 
-# --- SETUP NLTK (Download jika belum ada) ---
+# NLTK SETUP
 try:
     nltk.data.find('tokenizers/punkt')
 except LookupError:
@@ -29,7 +25,7 @@ except LookupError:
     nltk.download('wordnet')
     nltk.download('stopwords')
 
-# --- GLOBALS FOR WORKER ---
+# GLOBALS
 _wnl = None 
 _stop_words = None
 _lemma_cache = {} 
@@ -67,8 +63,7 @@ def clean_and_preprocess_optimized(file_path):
             
     return os.path.basename(file_path), clean_tokens
 
-# --- FUNGSI UTAMA TRAINING (PREKOMPUTASI) ---
-
+# Precomputation
 def train_lsa_model():
     print("=== MULAI TRAINING LSA (PREKOMPUTASI) ===")
     
@@ -81,7 +76,6 @@ def train_lsa_model():
         print("Error: Tidak ada file .txt.")
         return None
 
-    # 1. Build Raw Matrix (Parallel)
     print(f"1. Memproses {len(filenames)} dokumen...")
     global_counts = Counter()
     all_tokens_by_doc = {}
@@ -94,7 +88,6 @@ def train_lsa_model():
                 global_counts.update(tokens)
                 all_tokens_by_doc[fname] = tokens 
 
-    # Feature Selection
     limit = min(MAX_VOCAB_FEATURES, len(global_counts))
     top_words = global_counts.most_common(limit)
     vocab = sorted([w for w, _ in top_words])
@@ -127,18 +120,14 @@ def train_lsa_model():
     df[df == 0] = 1
     idf_vector = np.log(float(n_docs) / df)
     
-    # Create Diagonal IDF Matrix manually for sparse multiplication
     diags_data = idf_vector
     diags_rows = np.arange(m_terms)
     IDF_diag = coo_matrix((diags_data, (diags_rows, diags_rows)), shape=(m_terms, m_terms)).tocsr()
     
     A_tfidf = IDF_diag.dot(A_tf)
-
-    # 3. SVD Manual (Via Deflation)
     K_TOPICS = min(100, n_docs, m_terms)
     print(f"3. Menghitung SVD (K={K_TOPICS})...")
     
-    # Calculate Covariance: C = A'T * A'
     C_dense = (A_tfidf.transpose().dot(A_tfidf)).toarray()
     
     singular_values = []
@@ -146,12 +135,11 @@ def train_lsa_model():
     C_deflated = C_dense.copy()
 
     for k in range(K_TOPICS):
-        # Power Iteration Single
         v = np.random.rand(n_docs)
         v = v / np.linalg.norm(v)
         lam_old = 0.0
         
-        for _ in range(100): # Max iter power method
+        for _ in range(100):
             w = C_deflated.dot(v)
             lam = np.dot(v, w)
             v_new = w / (np.linalg.norm(w) + 1e-12)
@@ -164,8 +152,7 @@ def train_lsa_model():
         
         singular_values.append(sigma)
         V_cols.append(v)
-        
-        # Deflation
+
         C_deflated -= lam * np.outer(v, v)
 
     K_actual = len(singular_values)
@@ -186,14 +173,14 @@ def train_lsa_model():
     norms[norms == 0] = 1
     D_norm = D / norms
 
-    # 5. Export JSON
+    # Export JSON
     model_data = {
         "document_embeddings": D_norm.tolist(),
         "filenames": filenames,
         "vocab": vocab,
         "idf_vector": idf_vector.tolist(),
         "U_k": U_k.tolist(),
-        "Sigma_k": np.diag(Sigma_k).tolist() # Simpan diagonalnya saja sebagai list 1D jika mau hemat, tapi kode asli pake matriks
+        "Sigma_k": np.diag(Sigma_k).tolist()
     }
     
     with open(MODEL_PATH, 'w', encoding='utf-8') as f:
@@ -230,8 +217,7 @@ def load_lsa_model():
         print(f"Gagal memuat model: {e}")
         return None
 
-# --- FUNGSI PENCARIAN (INFERENCE) ---
-
+# SEARCH
 def search_lsa(query_text, model, top_k=10):
     """
     Melakukan pencarian teks bebas terhadap model LSA.
@@ -253,38 +239,64 @@ def search_lsa(query_text, model, top_k=10):
     if not valid_tokens:
         return []
 
-    # 2. Vectorize Query (Raw Count)
     M = len(vocab_map)
     q_raw = np.zeros(M, dtype=np.float32)
     for t in valid_tokens:
         q_raw[vocab_map[t]] += 1.0
         
-    # 3. TF-IDF & Projection
     q_tfidf = q_raw * idf_vector
     q_latent = np.dot(q_tfidf, U_k) # Folding-in: q * U
     
-    # 4. Normalize
     norm_val = np.linalg.norm(q_latent)
     if norm_val > 0:
         q_norm = q_latent / norm_val
     else:
         q_norm = q_latent
         
-    # 5. Cosine Similarity
     scores = np.dot(q_norm, D_norm.T)
     
-    # 6. Format Result
     results = []
-    # Ambil index yang punya score > 0
     top_indices = np.argsort(scores)[::-1][:top_k]
     
     for idx in top_indices:
         score = float(scores[idx])
         if score > 0.0:
             results.append({
-                "index": int(idx), # Index dokumen di list fnames
+                "index": int(idx),
                 "filename": model["fnames"][idx],
                 "score": score
             })
+            
+    return results
+
+def get_similar_books(query_filename, model, top_k=10):
+    fnames = model["fnames"]
+    D_norm = model["D_norm"]
+    
+    try:
+        query_idx = fnames.index(query_filename)
+    except ValueError:
+        return []
+
+    query_vec = D_norm[query_idx]
+    
+    scores = np.dot(query_vec, D_norm.T)
+    
+    top_indices = np.argsort(scores)[::-1]
+    
+    results = []
+    count = 0
+    
+    for idx in top_indices:
+        if idx == query_idx: continue
+        
+        score = float(scores[idx])
+        results.append({
+            "filename": fnames[idx],
+            "score": score
+        })
+        
+        count += 1
+        if count >= top_k: break
             
     return results
