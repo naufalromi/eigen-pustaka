@@ -28,7 +28,7 @@ const Home = () => {
         const data = await getAllBooks();
         setBooks(data);
       } catch (error) {
-        console.error("Error loading books:", error);
+        console.error(error);
       } finally {
         setIsLoading(false);
       }
@@ -36,6 +36,15 @@ const Home = () => {
 
     fetchData();
   }, []);
+
+  const handleResetHome = () => {
+    setSearchTerm("");           
+    setImageSearchResults(null); 
+    setLsaResults(null);            
+    setShowLsaPanel(false);  
+    setCurrentPage(1);           
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleLsaSearch = async (query: string) => {
     setIsLoading(true);
@@ -90,7 +99,8 @@ const Home = () => {
           setLsaResults(null);
           setSearchTerm("");
           setCurrentPage(1);
-        }} 
+        }}
+        onHomeClick={handleResetHome} 
       />
       
       <div className="p-8">
@@ -131,11 +141,7 @@ const Home = () => {
 
           {(imageSearchResults || lsaResults) && (
             <button 
-              onClick={() => {
-                setImageSearchResults(null);
-                setLsaResults(null);
-                setCurrentPage(1);
-              }}
+              onClick={handleResetHome}
               className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
             >
               Clear Search &times;

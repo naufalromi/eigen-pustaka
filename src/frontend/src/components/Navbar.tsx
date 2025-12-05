@@ -1,95 +1,66 @@
-import React, { useState, useEffect } from 'react';
-import { Camera, Sun, Moon } from 'lucide-react'; 
-import SearchModal from './SearchModal';
+import React, { useState } from 'react';
+import { Search, Camera } from 'lucide-react';
+import { searchByImage } from '../services/api';
 
 interface NavbarProps {
-  onSearch?: (query: string) => void; 
-  onImageSearch?: (results: any[]) => void;
+  onSearch?: (query: string) => void;
+  onImageSearch?: (results: any) => void;
+  onHomeClick?: () => void; 
 }
 
-const Navbar: React.FC<NavbarProps> = ({ onSearch, onImageSearch }) => {
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  
-  // Theme State
-  const [isDark, setIsDark] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return document.documentElement.classList.contains('dark') || 
-             window.matchMedia('(prefers-color-scheme: dark)').matches;
-    }
-    return false;
-  });
+const Navbar: React.FC<NavbarProps> = ({ onSearch, onImageSearch, onHomeClick }) => {
+  const [inputValue, setInputValue] = useState("");
 
-  const toggleTheme = () => {
-    const newTheme = !isDark;
-    setIsDark(newTheme);
-    if (newTheme) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (onSearch) onSearch(inputValue);
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file && onImageSearch) {
+      // Logic upload image... (sesuaikan dengan kode lama Anda)
+      const results = await searchByImage(file);
+      onImageSearch(results);
     }
   };
 
-  useEffect(() => {
-    if (isDark) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [isDark]);
-
   return (
-    <>
-      <nav className="bg-white dark:bg-gray-800 shadow sticky top-0 z-40 transition-colors duration-300">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-4">
-          
-          <div className="font-bold text-xl text-gray-800 dark:text-white flex items-center gap-2">
-            Library<span className="text-blue-600">App</span>
-          </div>
-
-          <div className="flex w-full sm:w-auto items-center gap-3">
-            
-            <button 
-              onClick={toggleTheme}
-              className="p-2 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-yellow-400 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
-            >
-              {isDark ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
-            </button>
-
-            {onSearch && (
-              <div className="relative flex-grow sm:flex-grow-0">
-                <input 
-                  type="text" 
-                  placeholder="Search books..." 
-                  className="w-full sm:w-64 px-4 py-2 rounded-full border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
-                  onChange={(e) => onSearch(e.target.value)}
-                />
-              </div>
-            )}
-
-            {onImageSearch && (
-              <button 
-                onClick={() => setIsModalOpen(true)}
-                className="p-2 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-blue-100 hover:text-blue-600 transition-colors"
-                title="Search by Image"
-              >
-                <Camera className="w-5 h-5" />
-              </button>
-            )}
-          </div>
+    <nav className="bg-gray-900 text-white py-4 px-8 shadow-md sticky top-0 z-50">
+      <div className="max-w-6xl mx-auto flex justify-between items-center">
+        
+        <div 
+          onClick={onHomeClick} // Pasang handler klik disini
+          className="text-2xl font-bold tracking-wide cursor-pointer hover:text-blue-400 transition-colors flex items-center gap-2"
+        >
+          <span>Library</span>
+          <span className="text-blue-500">App</span>
         </div>
-      </nav>
 
-      {onImageSearch && (
-        <SearchModal 
-          isOpen={isModalOpen} 
-          onClose={() => setIsModalOpen(false)} 
-          onSearchResults={(results) => {
-            onImageSearch(results); 
-            setIsModalOpen(false);
-          }}
-        />
-      )}
-    </>
+        {/* Search Bar & Upload */}
+        <div className="flex items-center gap-4">
+          {onSearch && (
+            <form onSubmit={handleSearch} className="relative">
+              <input
+                type="text"
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                placeholder="Search books..."
+                className="bg-gray-800 text-gray-200 rounded-full py-2 pl-10 pr-4 w-64 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+              />
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+            </form>
+          )}
+
+          {onImageSearch && (
+            <label className="cursor-pointer bg-gray-800 p-2 rounded-full hover:bg-gray-700 transition-colors">
+              <input type="file" className="hidden" accept="image/*" onChange={handleImageUpload} />
+              <Camera className="w-5 h-5 text-gray-300" />
+            </label>
+          )}
+        </div>
+      </div>
+    </nav>
   );
 };
 
