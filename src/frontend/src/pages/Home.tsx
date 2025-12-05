@@ -1,32 +1,27 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom'; // 1. Import useLocation
+import { useNavigate, useLocation } from 'react-router-dom'; 
 import Navbar from '../components/Navbar';
 import Hero from '../components/Hero';
 import { getAllBooks, type Book } from '../services/api';
 
 const Home = () => {
   const navigate = useNavigate();
-  const location = useLocation(); // 2. Hook to read the data sent from BookDetail
-
+  const location = useLocation(); 
   const [books, setBooks] = useState<Book[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchResults, setSearchResults] = useState<Book[] | null>(null);
   const [searchType, setSearchType] = useState<string>('');
-  
-  // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const booksPerPage = 24; 
+  const [searchQuery, setSearchQuery] = useState<string>('');
 
-  // --- FIX: CHECK FOR INCOMING SEARCH RESULTS ---
   useEffect(() => {
-    // If we arrived here from BookDetail with search results, load them!
     if (location.state) {
-      const { searchResults: incomingResults, searchType: incomingType } = location.state;
+      const { searchResults: incomingResults, searchType: incomingType, searchQuery: incomingQuery } = location.state;
       if (incomingResults) {
         setSearchResults(incomingResults);
         setSearchType(incomingType || 'Search');
-        
-        // Clean up the state so it doesn't persist if we refresh
+        setSearchQuery(incomingQuery || '');
         window.history.replaceState({}, document.title);
       }
     }
@@ -44,13 +39,13 @@ const Home = () => {
         setIsLoading(false);
       }
     };
-
     fetchData();
   }, []);
 
-  const handleSearchResults = (results: Book[], type: string) => {
+  const handleSearchResults = (results: Book[], type: string, query: string) => {
     setSearchResults(results);
     setSearchType(type);
+    setSearchQuery(query);
     setCurrentPage(1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -58,6 +53,7 @@ const Home = () => {
   const clearSearch = () => {
     setSearchResults(null);
     setSearchType('');
+    setSearchQuery('');
     setCurrentPage(1);
   };
 
@@ -128,14 +124,20 @@ const Home = () => {
           <div className="mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
               <h2 className="text-gray-900 dark:text-gray-100 text-2xl font-semibold mb-1">
-                {searchResults ? 'Search Results' : 'All Books'}
+                {searchResults ? (
+                  <span>
+                    Search Results for <span className="text-blue-600 dark:text-blue-400">"{searchQuery}"</span>
+                  </span>
+                ) : (
+                  'All Books'
+                )}
               </h2>
               <p className="text-gray-600 dark:text-gray-400 text-sm">
                 {searchResults ? (
                   <>
                     {displayBooks.length} books found
                     <span className="mx-2">•</span>
-                    <span className="text-blue-700 dark:text-blue-400 font-medium">{searchType}</span>
+                    <span className="font-medium text-gray-500">{searchType}</span>
                   </>
                 ) : (
                   <>

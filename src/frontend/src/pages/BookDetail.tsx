@@ -13,10 +13,9 @@ const BookDetail = () => {
   const [relatedBooks, setRelatedBooks] = useState<Book[]>([]); 
   const [isLoading, setIsLoading] = useState(true);
 
-  const handleSearchResults = (results: Book[], type: string) => {
-    console.log("Search triggered from Detail Page:", type);
-    // Navigate to Home.
-    navigate('/', { state: { searchResults: results, searchType: type } });
+  const handleSearchResults = (results: Book[], type: string, query: string) => {
+    // Pass the query along to Home
+    navigate('/', { state: { searchResults: results, searchType: type, searchQuery: query } });
   };
 
   useEffect(() => {

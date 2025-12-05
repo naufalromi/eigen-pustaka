@@ -4,7 +4,7 @@ import { searchByImage, searchByLSA } from '../services/api';
 import { type Book } from '../services/api';
 
 interface NavbarProps {
-  onSearchResults: (results: Book[], type: string) => void;
+  onSearchResults: (results: Book[], type: string, query: string) => void;
 }
 
 const Navbar: React.FC<NavbarProps> = ({ onSearchResults }) => {
@@ -49,11 +49,11 @@ const Navbar: React.FC<NavbarProps> = ({ onSearchResults }) => {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const handleImageSearch = async (file: File) => {
+const handleImageSearch = async (file: File) => {
     setIsSearching(true);
     try {
       const results = await searchByImage(file);
-      onSearchResults(results, 'PCA Image Search');
+      onSearchResults(results, 'PCA Image Search', file.name);
       setShowSearchModal(false);
       setSelectedFile(null);
     } catch (error) {
@@ -64,13 +64,12 @@ const Navbar: React.FC<NavbarProps> = ({ onSearchResults }) => {
     }
   };
 
-  const handleTextSearch = async () => {
+const handleTextSearch = async () => {
     if (!textQuery.trim()) return;
-    
     setIsSearching(true);
     try {
       const results = await searchByLSA(textQuery);
-      onSearchResults(results, 'LSA Keyword Search');
+      onSearchResults(results, 'LSA Keyword Search', textQuery);
       setShowSearchModal(false);
       setTextQuery('');
     } catch (error) {
@@ -81,14 +80,13 @@ const Navbar: React.FC<NavbarProps> = ({ onSearchResults }) => {
     }
   };
 
-  const handleDocumentSearch = async () => {
+const handleDocumentSearch = async () => {
     if (!selectedFile) return;
-    
     setIsSearching(true);
     try {
       const text = await selectedFile.text();
       const results = await searchByLSA(text);
-      onSearchResults(results, 'LSA Document Search');
+      onSearchResults(results, 'LSA Document Search', selectedFile.name);
       setShowSearchModal(false);
       setSelectedFile(null);
     } catch (error) {
